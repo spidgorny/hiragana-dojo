@@ -13,6 +13,7 @@ interface GhostProgressBarProps {
   targetCount: number;
   elapsedMs: number;
   mistakes: number;
+  accuracy: number | null;
   ghostSplits?: readonly number[];
 }
 
@@ -22,6 +23,7 @@ export function GhostProgressBar({
   targetCount,
   elapsedMs,
   mistakes,
+  accuracy,
   ghostSplits,
 }: GhostProgressBarProps) {
   const isBlitz = mode === "blitz";
@@ -45,6 +47,15 @@ export function GhostProgressBar({
     ? formatSeconds(Math.max(0, BLITZ_DURATION_MS - elapsedMs))
     : formatSeconds(elapsedMs);
 
+  const accuracyClass =
+    accuracy === null
+      ? ""
+      : accuracy >= 90
+        ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+        : accuracy >= 75
+          ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+          : "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300";
+
   return (
     <div className="rounded-2xl border border-stone-200 bg-white px-4 py-3 shadow-sm dark:border-stone-800 dark:bg-stone-900">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs font-medium">
@@ -56,6 +67,14 @@ export function GhostProgressBar({
             <Timer className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
             {timeDisplay}
           </span>
+          {accuracy !== null && (
+            <span
+              title="Current run accuracy"
+              className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold ${accuracyClass}`}
+            >
+              {accuracy.toFixed(1)}%
+            </span>
+          )}
           {mistakes > 0 && (
             <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
               <TriangleAlert className="h-3 w-3" />

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   Flame,
   Keyboard,
@@ -7,7 +7,11 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import type { KanaEntry } from "../../data/kana";
-import { evaluateRomajiInput } from "../../engine/romaji";
+import {
+  evaluateRomajiInput,
+  MAX_ROMAJI_LENGTH,
+  stepRomajiInput,
+} from "../../engine/romaji";
 import {
   computeComboMultiplier,
   type GameMode,
@@ -23,6 +27,7 @@ interface TypingArenaProps {
   targetCount: number;
   elapsedMs: number;
   mistakes: number;
+  accuracy: number | null;
   combo: number;
   ghostSplits?: readonly number[];
   onAnswerResult: (entry: KanaEntry, ms: number, hadMistake: boolean) => void;
@@ -39,19 +44,24 @@ export function TypingArena({
   targetCount,
   elapsedMs,
   mistakes,
+  accuracy,
   combo,
   ghostSplits,
   onAnswerResult,
   onRestart,
   onStop,
 }: TypingArenaProps) {
+  const inputId = useId();
+  const hintId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const isComposingRef = useRef(false);
+  const typedRef = useRef("");
   const cardStartRef = useRef<number>(Date.now());
   const cardHadMistakeRef = useRef(false);
   const flashTimerRef = useRef<number | null>(null);
 
   const [typed, setTyped] = useState("");
+  const [isFocused, setIsFocused] = useState(true);
   const [shakeKey, setShakeKey] = useState(0);
   const [imeDetected, setImeDetected] = useState(false);
   const [flashHint, setFlashHint] = useState<{
@@ -64,6 +74,7 @@ export function TypingArena({
   useEffect(() => {
     cardStartRef.current = Date.now();
     cardHadMistakeRef.current = false;
+    typedRef.current = "";
     setTyped("");
     setFlashHint(null);
     if (running) {
@@ -82,7 +93,6 @@ export function TypingArena({
   const triggerWrongFeedback = useCallback((entry: KanaEntry) => {
     cardHadMistakeRef.current = true;
     setShakeKey((k) => k + 1);
-    setTyped("");
     setFlashHint({ romaji: entry.romaji, mnemonic: entry.mnemonic });
     setSrFeedback(`Incorrect. ${entry.char} is ${entry.romaji}.`);
 
@@ -105,49 +115,86 @@ export function TypingArena({
       }
 
       setImeDetected(false);
-      const state = evaluateRomajiInput(rawValue, activeEntry);
+      const step = stepRomajiInput(typedRef.current, rawValue, activeEntry);
 
-      if (state === "empty") {
-        setTyped("");
+      if (!step.changed) {
         return;
       }
 
-      if (state === "exact") {
+      if (step.matchState === "exact") {
         const ms = Math.max(80, Date.now() - cardStartRef.current);
         const hadMistake = cardHadMistakeRef.current;
+        typedRef.current = "";
         setTyped("");
+        cardStartRef.current = Date.now();
+        cardHadMistakeRef.current = false;
         setSrFeedback(`Correct: ${activeEntry.romaji}`);
         onAnswerResult(activeEntry, ms, hadMistake);
         return;
       }
 
-      if (state === "prefix") {
-        setTyped(rawValue.toLowerCase());
-        return;
-      }
+      typedRef.current = step.nextTyped;
+      setTyped(step.nextTyped);
 
-      // Wrong answer: record mistake, shake, flash correct romaji
-      triggerWrongFeedback(activeEntry);
-      // Immediately notify mistake without advancing card (pass 0 ms marker)
-      onAnswerResult(activeEntry, 0, true);
+      if (step.shouldRecordMistake) {
+        triggerWrongFeedback(activeEntry);
+        // Immediately notify mistake without advancing card (pass 0 ms marker)
+        onAnswerResult(activeEntry, 0, true);
+      }
     },
     [activeEntry, running, onAnswerResult, triggerWrongFeedback],
   );
 
-  // Global keyboard shortcuts: Esc stops, refocus on any printable click
+  // Global keyboard shortcuts: Esc stops, resume typing even if focus moved
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!running) return;
       if (e.key === "Escape") {
         e.preventDefault();
         onStop();
+        return;
+      }
+
+      if (
+        document.activeElement === inputRef.current ||
+        e.isComposing ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        document.querySelector("dialog[open]")
+      ) {
+        return;
+      }
+
+      const target = e.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === "Backspace") {
+        e.preventDefault();
+        inputRef.current?.focus({ preventScroll: true });
+        processInput(typedRef.current.slice(0, -1));
+      } else if (/^[a-zA-Z]$/.test(e.key)) {
+        e.preventDefault();
+        inputRef.current?.focus({ preventScroll: true });
+        processInput(typedRef.current + e.key);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [running, onStop]);
+  }, [running, onStop, processInput]);
 
   const multiplier = computeComboMultiplier(combo);
+  const isWrong = activeEntry
+    ? evaluateRomajiInput(typed, activeEntry) === "wrong"
+    : false;
 
   if (!activeEntry) {
     return null;
@@ -161,6 +208,7 @@ export function TypingArena({
         targetCount={targetCount}
         elapsedMs={elapsedMs}
         mistakes={mistakes}
+        accuracy={accuracy}
         ghostSplits={ghostSplits}
       />
 
@@ -234,20 +282,38 @@ export function TypingArena({
           </span>
         </div>
 
-        {/* Visible minimal input */}
-        <div className="mt-8 flex w-full max-w-xs flex-col items-center">
+        {/* Compact 3-letter inline romaji display with fake blinking cursor */}
+        <div className="relative mt-8 flex flex-col items-center">
+          <label htmlFor={inputId} className="sr-only">
+            Type romaji for {activeEntry.char}
+          </label>
           <input
+            id={inputId}
             ref={inputRef}
             type="text"
             value={typed}
+            maxLength={MAX_ROMAJI_LENGTH}
             autoFocus
             autoComplete="off"
-            autoCapitalize="off"
+            autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
             inputMode="text"
-            aria-label={`Type romaji for ${activeEntry.char}`}
-            placeholder="type romaji..."
+            enterKeyHint="done"
+            aria-invalid={isWrong || undefined}
+            aria-describedby={hintId}
+            onFocus={() => setIsFocused(true)}
+            onBlur={() => setIsFocused(false)}
+            onKeyDown={(e) => {
+              if (
+                e.key === "ArrowLeft" ||
+                e.key === "ArrowRight" ||
+                e.key === "Home" ||
+                e.key === "End"
+              ) {
+                e.preventDefault();
+              }
+            }}
             onCompositionStart={() => {
               isComposingRef.current = true;
               setImeDetected(true);
@@ -257,7 +323,7 @@ export function TypingArena({
               const value = e.currentTarget.value;
               if (/[^\x00-\x7f]/.test(value)) {
                 setImeDetected(true);
-                setTyped("");
+                e.currentTarget.value = typedRef.current;
                 return;
               }
               setImeDetected(false);
@@ -271,10 +337,41 @@ export function TypingArena({
               }
               processInput(e.target.value);
             }}
-            className="w-full rounded-xl border-2 border-stone-200 bg-stone-50 px-4 py-2.5 text-center font-mono text-2xl font-bold tracking-widest text-stone-900 placeholder:text-base placeholder:font-normal placeholder:tracking-normal placeholder:text-stone-400 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-stone-700 dark:bg-stone-800 dark:text-stone-100 dark:focus:border-emerald-500"
+            className="peer sr-only"
           />
 
-          <div className="mt-3 min-h-[42px] text-center">
+          <div
+            aria-hidden="true"
+            onClick={() => inputRef.current?.focus()}
+            className={`inline-flex min-h-12 min-w-[6rem] items-center justify-center border-b-2 px-3 pb-1 font-mono text-3xl font-bold tracking-[0.18em] transition-colors peer-focus-visible:rounded-lg peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-emerald-500 ${
+              isWrong
+                ? "border-rose-500"
+                : isFocused
+                  ? "border-emerald-500"
+                  : "border-stone-300 dark:border-stone-700"
+            }`}
+          >
+            {typed && (
+              <span
+                className={
+                  isWrong
+                    ? "text-rose-600 dark:text-rose-400"
+                    : "text-stone-900 dark:text-stone-100"
+                }
+              >
+                {typed}
+              </span>
+            )}
+            <span
+              className={`inline-block h-7 w-[2.5px] rounded-full ${
+                typed.length > 0 ? "ml-0.5" : ""
+              } ${isWrong ? "bg-rose-500" : "bg-emerald-500"} ${
+                isFocused ? "animate-caret-blink" : "opacity-30"
+              }`}
+            />
+          </div>
+
+          <div id={hintId} className="mt-3 min-h-[42px] text-center">
             {flashHint ? (
               <div className="space-y-0.5">
                 <p className="font-mono text-sm font-bold text-rose-600 dark:text-rose-400">
@@ -284,10 +381,15 @@ export function TypingArena({
                   {flashHint.mnemonic}
                 </p>
               </div>
+            ) : !isFocused ? (
+              <p className="inline-flex items-center gap-1.5 text-xs text-stone-500 dark:text-stone-400">
+                <Keyboard className="h-3.5 w-3.5" />
+                Click anywhere or start typing to resume
+              </p>
             ) : (
               <p className="inline-flex items-center gap-1.5 text-xs text-stone-400 dark:text-stone-500">
                 <Keyboard className="h-3.5 w-3.5" />
-                Auto-advances on match · Esc to stop
+                Auto-advances on match · Backspace to edit · Esc to stop
               </p>
             )}
           </div>

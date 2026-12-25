@@ -15,6 +15,7 @@ import {
   computeEffectiveTimeMs,
   computeKpm,
   computeRollingKpmSeries,
+  computeSetAccuracyPercent,
   computeSlowestKana,
   formatSeconds,
   getGhostStatus,
@@ -84,6 +85,14 @@ describe("session scoring and ghost splits", () => {
     expect(computeAccuracyPercent(46, 0)).toBe(100);
     expect(computeAccuracyPercent(45, 5)).toBe(90);
     expect(computeKpm(46, 60_000)).toBe(46);
+
+    expect(computeSetAccuracyPercent(["あ", "い"], {})).toBeNull();
+    expect(
+      computeSetAccuracyPercent(["あ", "い", "う"], {
+        あ: { attempts: 10, mistakes: 1 },
+        い: { attempts: 5, mistakes: 2 },
+      }),
+    ).toBe(80);
 
     expect(computeComboMultiplier(0)).toBe(1);
     expect(computeComboMultiplier(5)).toBe(2);

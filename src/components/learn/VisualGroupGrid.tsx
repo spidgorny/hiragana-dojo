@@ -9,6 +9,7 @@ import {
   type KanaSet,
 } from "../../data/kana";
 import { VISUAL_GROUPS, type VisualGroupId } from "../../data/visualGroups";
+import type { BestSetAccuracy } from "../../store/storage";
 import { KanaFlipCard, type SimpleKanaStat } from "./KanaFlipCard";
 
 export type FontStyle = "print" | "handwriting";
@@ -18,6 +19,8 @@ interface VisualGroupGridProps {
   onChangeFontStyle: (style: FontStyle) => void;
   kanaStats: Record<string, SimpleKanaStat>;
   unlockedSets: { dakuten: boolean; combo: boolean; unlockAllOverride: boolean };
+  bestAccuracy: BestSetAccuracy;
+  currentAccuracy: { basic: number | null; dakuten: number | null };
   onDrillGroup: (groupId: VisualGroupId) => void;
   onDrillSet: (set: KanaSet) => void;
 }
@@ -27,6 +30,8 @@ export function VisualGroupGrid({
   onChangeFontStyle,
   kanaStats,
   unlockedSets,
+  bestAccuracy,
+  currentAccuracy,
   onDrillGroup,
   onDrillSet,
 }: VisualGroupGridProps) {
@@ -278,10 +283,26 @@ export function VisualGroupGrid({
                 {activeSet === "dakuten"
                   ? dakutenUnlocked
                     ? "Unlocked! Study here or race them in Play mode."
-                    : "Preview freely — unlock in Play mode by clearing Basic 46 Sprint at ≥90% accuracy (or toggle Unlock All in Stats)."
+                    : `Preview freely — unlock in Play mode by clearing Basic 46 Sprint or Daily Challenge at ≥90% accuracy (or toggle Unlock All in Stats). ${
+                        currentAccuracy.basic !== null
+                          ? `Current Basic 46 accuracy: ${currentAccuracy.basic.toFixed(1)}%`
+                          : "Current Basic 46 accuracy: not attempted yet"
+                      }${
+                        bestAccuracy.basic !== null
+                          ? ` · Best Sprint/Daily: ${bestAccuracy.basic.toFixed(1)}%`
+                          : ""
+                      }.`
                   : comboUnlocked
                     ? "Unlocked! Study here or race them in Play mode."
-                    : "Preview freely — unlock in Play mode by clearing Dakuten at ≥90% accuracy (or toggle Unlock All in Stats)."}
+                    : `Preview freely — unlock in Play mode by clearing Dakuten Sprint or Daily Challenge at ≥90% accuracy (or toggle Unlock All in Stats). ${
+                        currentAccuracy.dakuten !== null
+                          ? `Current Dakuten accuracy: ${currentAccuracy.dakuten.toFixed(1)}%`
+                          : "Current Dakuten accuracy: not attempted yet"
+                      }${
+                        bestAccuracy.dakuten !== null
+                          ? ` · Best Sprint/Daily: ${bestAccuracy.dakuten.toFixed(1)}%`
+                          : ""
+                      }.`}
               </p>
             </div>
             {(activeSet === "dakuten" ? dakutenUnlocked : comboUnlocked) && (

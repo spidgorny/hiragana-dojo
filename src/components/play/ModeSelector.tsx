@@ -9,7 +9,9 @@ import {
 } from "lucide-react";
 import type { KanaSet } from "../../data/kana";
 import { VISUAL_GROUPS, type VisualGroupId } from "../../data/visualGroups";
-import type { GameMode } from "../../engine/session";
+import { formatSeconds, type GameMode } from "../../engine/session";
+import type { BestSetAccuracy } from "../../store/storage";
+import type { RunSummary } from "./ResultsDialog";
 
 const MODES: Array<{
   id: GameMode;
@@ -57,6 +59,10 @@ interface ModeSelectorProps {
   selectedGroupIds: VisualGroupId[];
   onToggleGroupId: (id: VisualGroupId) => void;
   unlockedSets: { dakuten: boolean; combo: boolean; unlockAllOverride: boolean };
+  bestAccuracy: BestSetAccuracy;
+  currentAccuracy: { basic: number | null; dakuten: number | null };
+  lastRunSummary?: RunSummary | null;
+  onViewLastResults?: () => void;
   fontClass: string;
   customCharsLabel?: string | null;
   onClearCustomChars?: () => void;
@@ -71,6 +77,10 @@ export function ModeSelector({
   selectedGroupIds,
   onToggleGroupId,
   unlockedSets,
+  bestAccuracy,
+  currentAccuracy,
+  lastRunSummary,
+  onViewLastResults,
   fontClass,
   customCharsLabel,
   onClearCustomChars,
@@ -86,6 +96,47 @@ export function ModeSelector({
 
   return (
     <div className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm dark:border-stone-800 dark:bg-stone-900">
+      {lastRunSummary && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-xs dark:border-stone-700 dark:bg-stone-800/70">
+          <div className="flex flex-wrap items-center gap-2 text-stone-700 dark:text-stone-300">
+            <span className="font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400">
+              Last Run
+            </span>
+            <span className="capitalize font-medium text-stone-900 dark:text-stone-100">
+              {lastRunSummary.mode} · {lastRunSummary.kanaSet}
+            </span>
+            <span
+              className={`rounded-full px-2 py-0.5 font-mono font-bold ${
+                lastRunSummary.accuracy >= 90
+                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                  : lastRunSummary.accuracy >= 75
+                    ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                    : "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+              }`}
+            >
+              {lastRunSummary.accuracy.toFixed(1)}%
+            </span>
+            <span className="font-mono">
+              {lastRunSummary.mode === "blitz"
+                ? `${lastRunSummary.correctCount} hits`
+                : formatSeconds(lastRunSummary.effectiveTimeMs)}
+            </span>
+            <span className="font-mono text-stone-500 dark:text-stone-400">
+              {lastRunSummary.kpm.toFixed(1)} KPM
+            </span>
+          </div>
+          {onViewLastResults && (
+            <button
+              type="button"
+              onClick={onViewLastResults}
+              className="font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
+            >
+              View results
+            </button>
+          )}
+        </div>
+      )}
+
       {customCharsLabel && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
           <span>
@@ -144,45 +195,100 @@ export function ModeSelector({
 
       {/* Set selector (not shown for lookalike since lookalike uses Basic 46 visual families) */}
       {!customCharsLabel && mode !== "lookalike" && (
-        <div className="flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3.5 dark:border-stone-800">
-          <span className="text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400">
-            Character set:
-          </span>
-          {(
-            [
-              { id: "basic", label: "Basic 46", unlocked: true },
-              {
-                id: "dakuten",
-                label: "Dakuten 25",
-                unlocked: dakutenUnlocked,
-                hint: "Clear Basic 46 Sprint ≥90%",
-              },
-              {
-                id: "combo",
-                label: "Combos 33",
-                unlocked: comboUnlocked,
-                hint: "Clear Dakuten ≥90%",
-              },
-            ] as const
-          ).map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              disabled={!s.unlocked}
-              title={s.unlocked ? s.label : s.hint}
-              onClick={() => onChangeSet(s.id)}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
-                kanaSet === s.id && s.unlocked
-                  ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900"
-                  : s.unlocked
-                    ? "bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700"
-                    : "cursor-not-allowed bg-stone-100 text-stone-400 dark:bg-stone-800/50 dark:text-stone-600"
-              }`}
-            >
-              {!s.unlocked && <Lock className="h-3 w-3" />}
-              {s.label}
-            </button>
-          ))}
+        <div className="space-y-2 border-t border-stone-100 pt-3.5 dark:border-stone-800">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400">
+              Character set:
+            </span>
+            {(
+              [
+                { id: "basic", label: "Basic 46", unlocked: true },
+                {
+                  id: "dakuten",
+                  label: "Dakuten 25",
+                  unlocked: dakutenUnlocked,
+                  hint: "Clear Basic 46 Sprint/Daily ≥90%",
+                },
+                {
+                  id: "combo",
+                  label: "Combos 33",
+                  unlocked: comboUnlocked,
+                  hint: "Clear Dakuten Sprint/Daily ≥90%",
+                },
+              ] as const
+            ).map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                disabled={!s.unlocked}
+                title={s.unlocked ? s.label : s.hint}
+                onClick={() => onChangeSet(s.id)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  kanaSet === s.id && s.unlocked
+                    ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900"
+                    : s.unlocked
+                      ? "bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700"
+                      : "cursor-not-allowed bg-stone-100 text-stone-400 dark:bg-stone-800/50 dark:text-stone-600"
+                }`}
+              >
+                {!s.unlocked && <Lock className="h-3 w-3" />}
+                {s.label}
+              </button>
+            ))}
+          </div>
+
+          {(!dakutenUnlocked || !comboUnlocked) && (() => {
+            const label = !dakutenUnlocked ? "Dakuten 25" : "Combos 33";
+            const requiredLabel = !dakutenUnlocked ? "Basic 46" : "Dakuten 25";
+            const cur = !dakutenUnlocked
+              ? currentAccuracy.basic
+              : currentAccuracy.dakuten;
+            const best = !dakutenUnlocked
+              ? bestAccuracy.basic
+              : bestAccuracy.dakuten;
+            const pillClass =
+              cur === null
+                ? "bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-400"
+                : cur >= 90
+                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                  : cur >= 75
+                    ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                    : "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300";
+            const barClass =
+              cur !== null && cur >= 90
+                ? "bg-emerald-500"
+                : cur !== null && cur >= 75
+                  ? "bg-amber-500"
+                  : "bg-rose-500";
+            const barPct = Math.min(100, ((cur ?? 0) / 90) * 100);
+
+            return (
+              <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500 dark:text-stone-400">
+                <span>
+                  {label} unlocks at ≥90% on {requiredLabel} in 46 Sprint or Daily Challenge
+                </span>
+                <span
+                  className={`inline-flex items-center rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold ${pillClass}`}
+                >
+                  Current: {cur !== null ? `${cur.toFixed(1)}%` : "0%"} / 90%
+                </span>
+                <div
+                  aria-hidden="true"
+                  className="h-1.5 w-16 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"
+                >
+                  <div
+                    className={`h-full rounded-full ${barClass}`}
+                    style={{ width: `${barPct}%` }}
+                  />
+                </div>
+                {best !== null && (
+                  <span className="font-mono text-[11px] text-stone-600 dark:text-stone-300">
+                    Best Sprint/Daily: {best.toFixed(1)}%
+                  </span>
+                )}
+              </div>
+            );
+          })()}
         </div>
       )}
 

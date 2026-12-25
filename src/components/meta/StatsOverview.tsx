@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Flame, Lock, ShieldCheck, Trash2, Unlock } from "lucide-react";
 import { BASIC_KANA, COMBO_KANA, DAKUTEN_KANA } from "../../data/kana";
 import { getDojoRank } from "../../engine/badges";
+import { computeSetAccuracyPercent } from "../../engine/session";
 import type { DojoState } from "../../store/storage";
 import { MasteryHeatmap } from "../charts/MasteryHeatmap";
 import { BadgesPanel } from "./BadgesPanel";
@@ -26,6 +27,15 @@ export function StatsOverview({
     const s = state.kanaStats[e.char];
     return s && s.attempts > 0 && s.avgMs < 1000 && (s.attempts - s.mistakes) / s.attempts >= 0.9;
   }).length;
+
+  const basicLifetimeAcc = computeSetAccuracyPercent(
+    BASIC_KANA.map((k) => k.char),
+    state.kanaStats,
+  );
+  const dakutenLifetimeAcc = computeSetAccuracyPercent(
+    DAKUTEN_KANA.map((k) => k.char),
+    state.kanaStats,
+  );
 
   const dakutenUnlocked = state.unlockedSets.dakuten || state.unlockedSets.unlockAllOverride;
   const comboUnlocked = state.unlockedSets.combo || state.unlockedSets.unlockAllOverride;
@@ -83,7 +93,26 @@ export function StatsOverview({
             {basicMastered} / 46
           </p>
           <p className="mt-2 text-xs text-stone-500 dark:text-stone-400">
-            Mastered = avg &lt;1,000ms and ≥90% accuracy
+            {state.bestAccuracy.basic !== null ? (
+              <>
+                Best Sprint/Daily:{" "}
+                <strong className="font-mono text-stone-700 dark:text-stone-200">
+                  {state.bestAccuracy.basic.toFixed(1)}%
+                </strong>
+                {basicLifetimeAcc !== null && (
+                  <> · Lifetime: <strong className="font-mono">{basicLifetimeAcc.toFixed(1)}%</strong></>
+                )}
+              </>
+            ) : basicLifetimeAcc !== null ? (
+              <>
+                Lifetime accuracy:{" "}
+                <strong className="font-mono text-stone-700 dark:text-stone-200">
+                  {basicLifetimeAcc.toFixed(1)}%
+                </strong>
+              </>
+            ) : (
+              <>Mastered = avg &lt;1,000ms and ≥90% accuracy</>
+            )}
           </p>
         </div>
       </div>
@@ -129,7 +158,33 @@ export function StatsOverview({
               ) : (
                 <Lock className="h-3.5 w-3.5 text-stone-400" />
               )}
-              Dakuten 25: {dakutenUnlocked ? "Unlocked" : "Clear Basic 46 Sprint ≥90%"}
+              <span>
+                Dakuten 25:{" "}
+                {dakutenUnlocked ? (
+                  "Unlocked"
+                ) : (
+                  <>
+                    Clear Basic 46 Sprint/Daily ≥90%
+                    {state.bestAccuracy.basic !== null ? (
+                      <>
+                        {" "}
+                        · Best:{" "}
+                        <strong className="font-mono text-stone-800 dark:text-stone-200">
+                          {state.bestAccuracy.basic.toFixed(1)}%
+                        </strong>
+                      </>
+                    ) : basicLifetimeAcc !== null ? (
+                      <>
+                        {" "}
+                        · Lifetime Basic:{" "}
+                        <strong className="font-mono text-stone-800 dark:text-stone-200">
+                          {basicLifetimeAcc.toFixed(1)}%
+                        </strong>
+                      </>
+                    ) : null}
+                  </>
+                )}
+              </span>
             </p>
             <p className="flex items-center gap-1.5">
               {comboUnlocked ? (
@@ -137,7 +192,33 @@ export function StatsOverview({
               ) : (
                 <Lock className="h-3.5 w-3.5 text-stone-400" />
               )}
-              Combos 33: {comboUnlocked ? "Unlocked" : "Clear Dakuten ≥90%"}
+              <span>
+                Combos 33:{" "}
+                {comboUnlocked ? (
+                  "Unlocked"
+                ) : (
+                  <>
+                    Clear Dakuten Sprint/Daily ≥90%
+                    {state.bestAccuracy.dakuten !== null ? (
+                      <>
+                        {" "}
+                        · Best:{" "}
+                        <strong className="font-mono text-stone-800 dark:text-stone-200">
+                          {state.bestAccuracy.dakuten.toFixed(1)}%
+                        </strong>
+                      </>
+                    ) : dakutenLifetimeAcc !== null ? (
+                      <>
+                        {" "}
+                        · Lifetime Dakuten:{" "}
+                        <strong className="font-mono text-stone-800 dark:text-stone-200">
+                          {dakutenLifetimeAcc.toFixed(1)}%
+                        </strong>
+                      </>
+                    ) : null}
+                  </>
+                )}
+              </span>
             </p>
           </div>
 

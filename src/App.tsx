@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import {
   BASIC_KANA,
+  DAKUTEN_KANA,
   KANA_BY_CHAR,
   getKanaForSet,
   type KanaEntry,
@@ -33,6 +34,7 @@ import {
   computeAnswerXp,
   computeEffectiveTimeMs,
   computeKpm,
+  computeSetAccuracyPercent,
   computeSlowestKana,
   type AnswerSample,
   type GameMode,
@@ -90,6 +92,7 @@ export function App() {
   const [mistakes, setMistakes] = useState(0);
   const [combo, setCombo] = useState(0);
   const [summary, setSummary] = useState<RunSummary | null>(null);
+  const [lastRunSummary, setLastRunSummary] = useState<RunSummary | null>(null);
   const [leaderboardToken, setLeaderboardToken] = useState(0);
 
   const runStartRef = useRef(0);
@@ -118,6 +121,67 @@ export function App() {
   useEffect(() => {
     saveDojoState(state);
   }, [state]);
+
+  // Backfill best Sprint/Daily accuracy from previously saved scores on mount
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      defaultScoreStore.listScores("sprint", { limit: 10 }),
+      defaultScoreStore.listScores("daily", { limit: 10 }),
+    ])
+      .then(([sprintScores, dailyScores]) => {
+        if (!active) return;
+        const maxBySet: Record<KanaSet, number | null> = {
+          basic: null,
+          dakuten: null,
+          combo: null,
+        };
+        for (const s of [...sprintScores, ...dailyScores]) {
+          const prev = maxBySet[s.set];
+          if (prev === null || s.accuracy > prev) {
+            maxBySet[s.set] = s.accuracy;
+          }
+        }
+        setState((prev) => {
+          const nextBasic =
+            maxBySet.basic !== null &&
+            (prev.bestAccuracy.basic === null || maxBySet.basic > prev.bestAccuracy.basic)
+              ? maxBySet.basic
+              : prev.bestAccuracy.basic;
+          const nextDakuten =
+            maxBySet.dakuten !== null &&
+            (prev.bestAccuracy.dakuten === null || maxBySet.dakuten > prev.bestAccuracy.dakuten)
+              ? maxBySet.dakuten
+              : prev.bestAccuracy.dakuten;
+          const nextCombo =
+            maxBySet.combo !== null &&
+            (prev.bestAccuracy.combo === null || maxBySet.combo > prev.bestAccuracy.combo)
+              ? maxBySet.combo
+              : prev.bestAccuracy.combo;
+          if (
+            nextBasic === prev.bestAccuracy.basic &&
+            nextDakuten === prev.bestAccuracy.dakuten &&
+            nextCombo === prev.bestAccuracy.combo
+          ) {
+            return prev;
+          }
+          return {
+            ...prev,
+            bestAccuracy: {
+              basic: nextBasic,
+              dakuten: nextDakuten,
+              combo: nextCombo,
+            },
+          };
+        });
+      })
+      .catch(() => {
+        // ignore storage read errors
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const fontClass =
     state.fontStyle === "handwriting"
@@ -192,12 +256,25 @@ export function App() {
         existingBadgeIds: prev.badges,
       });
 
+      const isQualifying =
+        (mode === "sprint" || mode === "daily") && !customChars && correctCount > 0;
+      const nextBestAccuracy = isQualifying
+        ? {
+            ...prev.bestAccuracy,
+            [kanaSet]:
+              prev.bestAccuracy[kanaSet] === null
+                ? accuracy
+                : Math.max(prev.bestAccuracy[kanaSet], accuracy),
+          }
+        : prev.bestAccuracy;
+
       const nextState: DojoState = {
         ...prev,
         xp: prev.xp + finalXpEarned,
         totalRuns: prev.totalRuns + (correctCount > 0 ? 1 : 0),
         streak: updatedStreak,
         unlockedSets: unlockCheck.next,
+        bestAccuracy: nextBestAccuracy,
         badges: [...prev.badges, ...newBadges.map((b) => b.id)],
       };
       setState(nextState);
@@ -230,8 +307,10 @@ export function App() {
         setLeaderboardToken((t) => t + 1);
       }
 
-      setSummary({
+      const runSummary: RunSummary = {
         mode,
+        kanaSet: mode === "lookalike" ? "basic" : kanaSet,
+        isCustom: Boolean(customChars),
         elapsedMs: finalElapsedMs,
         mistakes: finalMistakes,
         effectiveTimeMs,
@@ -244,7 +323,9 @@ export function App() {
         slowest: computeSlowestKana(finalSamples, 5),
         newBadges,
         unlockedSetMessage: unlockCheck.message,
-      });
+      };
+      setSummary(runSummary);
+      setLastRunSummary(runSummary);
     },
     [stopTimer, mode, kanaSet, customChars],
   );
@@ -457,6 +538,8 @@ export function App() {
     await defaultScoreStore.clearScores?.();
     const fresh = resetDojoState();
     setState(fresh);
+    setSummary(null);
+    setLastRunSummary(null);
     setLeaderboardToken((t) => t + 1);
   };
 
@@ -465,6 +548,24 @@ export function App() {
     mode === "sprint" || mode === "daily" || mode === "lookalike"
       ? samples.filter((s) => !s.hadMistake).length
       : samples.length;
+  const liveAccuracy =
+    samples.length + mistakes > 0
+      ? computeAccuracyPercent(samples.length, mistakes)
+      : null;
+
+  const currentSetAccuracy = useMemo(
+    () => ({
+      basic: computeSetAccuracyPercent(
+        BASIC_KANA.map((k) => k.char),
+        state.kanaStats,
+      ),
+      dakuten: computeSetAccuracyPercent(
+        DAKUTEN_KANA.map((k) => k.char),
+        state.kanaStats,
+      ),
+    }),
+    [state.kanaStats],
+  );
 
   return (
     <div className="min-h-screen bg-stone-50 text-stone-900 dark:bg-stone-950 dark:text-stone-100">
@@ -558,6 +659,8 @@ export function App() {
             onChangeFontStyle={handleChangeFont}
             kanaStats={state.kanaStats}
             unlockedSets={state.unlockedSets}
+            bestAccuracy={state.bestAccuracy}
+            currentAccuracy={currentSetAccuracy}
             onDrillGroup={handleDrillGroup}
             onDrillSet={handleDrillSet}
           />
@@ -574,6 +677,10 @@ export function App() {
                 selectedGroupIds={selectedGroupIds}
                 onToggleGroupId={handleToggleGroup}
                 unlockedSets={state.unlockedSets}
+                bestAccuracy={state.bestAccuracy}
+                currentAccuracy={currentSetAccuracy}
+                lastRunSummary={lastRunSummary}
+                onViewLastResults={() => lastRunSummary && setSummary(lastRunSummary)}
                 fontClass={fontClass}
                 customCharsLabel={customLabel}
                 onClearCustomChars={() => {
@@ -594,6 +701,7 @@ export function App() {
                 targetCount={targetCount}
                 elapsedMs={elapsedMs}
                 mistakes={mistakes}
+                accuracy={liveAccuracy}
                 combo={combo}
                 ghostSplits={ghostSplits}
                 onAnswerResult={handleAnswerResult}
@@ -641,6 +749,8 @@ export function App() {
 
       <ResultsDialog
         summary={summary}
+        unlockedSets={state.unlockedSets}
+        bestAccuracy={state.bestAccuracy}
         fontClass={fontClass}
         onClose={() => setSummary(null)}
         onRetry={() => void startRun()}

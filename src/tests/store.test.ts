@@ -8,7 +8,11 @@ import {
 import { shuffle } from "../engine/deck";
 import { createSeededRng } from "../engine/seededRandom";
 import { LocalScoreStore } from "../store/localScoreStore";
-import { updateDailyStreak } from "../store/storage";
+import {
+  STORAGE_KEY,
+  loadDojoState,
+  updateDailyStreak,
+} from "../store/storage";
 
 class MemoryStorage implements Storage {
   private map = new Map<string, string>();
@@ -162,5 +166,36 @@ describe("LocalScoreStore leaderboard and PB ghost retrieval", () => {
 
     const list = await store.listScores("blitz");
     expect(list[0].id).toBe("b2");
+  });
+
+  it("loads legacy v1 state without bestAccuracy and persists valid percentages", () => {
+    const storage = new MemoryStorage();
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        nickname: "Slawa",
+        xp: 120,
+        totalRuns: 1,
+      }),
+    );
+    expect(loadDojoState(storage).bestAccuracy).toEqual({
+      basic: null,
+      dakuten: null,
+      combo: null,
+    });
+
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        bestAccuracy: { basic: 84.6, dakuten: 120, combo: "bad" },
+      }),
+    );
+    expect(loadDojoState(storage).bestAccuracy).toEqual({
+      basic: 84.6,
+      dakuten: 100,
+      combo: null,
+    });
   });
 });

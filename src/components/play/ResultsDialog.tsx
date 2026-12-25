@@ -7,17 +7,20 @@ import {
   Trophy,
   X,
 } from "lucide-react";
-import { KANA_BY_CHAR } from "../../data/kana";
-import type { BadgeDefinition } from "../../engine/badges";
+import { KANA_BY_CHAR, type KanaSet } from "../../data/kana";
+import type { BadgeDefinition, UnlockedSets } from "../../engine/badges";
 import {
   MISTAKE_PENALTY_MS,
   formatSeconds,
   type GameMode,
   type SlowestKanaItem,
 } from "../../engine/session";
+import type { BestSetAccuracy } from "../../store/storage";
 
 export interface RunSummary {
   mode: GameMode;
+  kanaSet: KanaSet;
+  isCustom?: boolean;
   elapsedMs: number;
   mistakes: number;
   effectiveTimeMs: number;
@@ -34,6 +37,8 @@ export interface RunSummary {
 
 interface ResultsDialogProps {
   summary: RunSummary | null;
+  unlockedSets: UnlockedSets;
+  bestAccuracy: BestSetAccuracy;
   fontClass: string;
   onClose: () => void;
   onRetry: () => void;
@@ -43,6 +48,8 @@ interface ResultsDialogProps {
 
 export function ResultsDialog({
   summary,
+  unlockedSets,
+  bestAccuracy,
   fontClass,
   onClose,
   onRetry,
@@ -144,7 +151,15 @@ export function ResultsDialog({
               <p className="text-[11px] font-medium text-stone-600 dark:text-stone-400">
                 Accuracy
               </p>
-              <p className="mt-0.5 font-mono text-xl font-bold">
+              <p
+                className={`mt-0.5 font-mono text-xl font-bold ${
+                  summary.accuracy >= 90
+                    ? "text-emerald-700 dark:text-emerald-400"
+                    : summary.accuracy >= 75
+                      ? "text-amber-700 dark:text-amber-400"
+                      : "text-rose-600 dark:text-rose-400"
+                }`}
+              >
                 {summary.accuracy.toFixed(1)}%
               </p>
               <p className="text-[10px] text-stone-500">
@@ -163,12 +178,83 @@ export function ResultsDialog({
             </div>
           </div>
 
-          {summary.unlockedSetMessage && (
+          {summary.unlockedSetMessage ? (
             <div className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-sm font-semibold text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-200">
               <Sparkles className="h-4 w-4 shrink-0" />
               {summary.unlockedSetMessage}
             </div>
-          )}
+          ) : (() => {
+            let targetLabel: string | null = null;
+            let requiredSet: KanaSet = "basic";
+            let requiredSetLabel = "Basic 46";
+            let bestQualifying: number | null = null;
+
+            if (!unlockedSets.dakuten && !unlockedSets.unlockAllOverride) {
+              targetLabel = "Dakuten 25";
+              requiredSet = "basic";
+              requiredSetLabel = "Basic 46";
+              bestQualifying = bestAccuracy.basic;
+            } else if (
+              !unlockedSets.combo &&
+              !unlockedSets.unlockAllOverride &&
+              summary.kanaSet === "dakuten"
+            ) {
+              targetLabel = "Combos 33";
+              requiredSet = "dakuten";
+              requiredSetLabel = "Dakuten 25";
+              bestQualifying = bestAccuracy.dakuten;
+            }
+
+            if (!targetLabel) return null;
+
+            const isQualifying =
+              !summary.isCustom &&
+              summary.kanaSet === requiredSet &&
+              (summary.mode === "sprint" || summary.mode === "daily");
+
+            if (isQualifying && summary.accuracy < 90) {
+              const barPct = Math.min(100, (summary.accuracy / 90) * 100);
+              return (
+                <div className="mt-4 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-xs text-stone-700 dark:border-stone-700 dark:bg-stone-800/70 dark:text-stone-300">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-stone-900 dark:text-stone-100">
+                      Unlock {targetLabel}: {summary.accuracy.toFixed(1)}% / 90% needed
+                    </span>
+                    {bestQualifying !== null && bestQualifying > summary.accuracy && (
+                      <span className="font-mono text-[11px] text-stone-500 dark:text-stone-400">
+                        Best: {bestQualifying.toFixed(1)}%
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700">
+                    <div
+                      className="h-full rounded-full bg-amber-500"
+                      style={{ width: `${barPct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            }
+
+            if (!isQualifying) {
+              return (
+                <div className="mt-4 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-xs text-stone-700 dark:border-stone-700 dark:bg-stone-800/70 dark:text-stone-300">
+                  You scored{" "}
+                  <strong className="font-mono">{summary.accuracy.toFixed(1)}%</strong>{" "}
+                  in <strong>{summary.mode}</strong>. {targetLabel} unlocks by clearing{" "}
+                  <strong>{requiredSetLabel}</strong> in <strong>46 Sprint</strong> or{" "}
+                  <strong>Daily Challenge</strong> at ≥90% accuracy.
+                  {bestQualifying !== null && (
+                    <span className="ml-1 font-mono text-stone-500 dark:text-stone-400">
+                      Best qualifying: {bestQualifying.toFixed(1)}%.
+                    </span>
+                  )}
+                </div>
+              );
+            }
+
+            return null;
+          })()}
 
           {summary.newBadges.length > 0 && (
             <div className="mt-4 space-y-2">

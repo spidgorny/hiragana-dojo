@@ -27,6 +27,23 @@ export function computeAccuracyPercent(
   return Math.round((correctCount / total) * 1000) / 10;
 }
 
+export function computeSetAccuracyPercent(
+  chars: readonly string[],
+  kanaStats: Record<string, { attempts: number; mistakes: number }>,
+): number | null {
+  let totalAttempts = 0;
+  let totalMistakes = 0;
+  for (const ch of chars) {
+    const stat = kanaStats[ch];
+    if (!stat) continue;
+    totalAttempts += Math.max(0, stat.attempts);
+    totalMistakes += Math.max(0, stat.mistakes);
+  }
+  if (totalAttempts <= 0) return null;
+  const pct = Math.round(((totalAttempts - totalMistakes) / totalAttempts) * 1000) / 10;
+  return Math.min(100, Math.max(0, pct));
+}
+
 export function computeKpm(correctCount: number, elapsedMs: number): number {
   if (correctCount <= 0 || elapsedMs <= 0) return 0;
   return Math.round((correctCount / (elapsedMs / 60_000)) * 10) / 10;

@@ -10,6 +10,12 @@ export interface DailyStreak {
   lastDate: string | null; // YYYY-MM-DD
 }
 
+export interface BestSetAccuracy {
+  basic: number | null;
+  dakuten: number | null;
+  combo: number | null;
+}
+
 export interface DojoState {
   version: 1;
   nickname: string;
@@ -18,8 +24,14 @@ export interface DojoState {
   streak: DailyStreak;
   kanaStats: Record<string, KanaMasteryStat>;
   unlockedSets: UnlockedSets;
+  bestAccuracy: BestSetAccuracy;
   badges: string[];
   fontStyle: FontStyle;
+}
+
+function parseOptionalPercent(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  return Math.min(100, Math.max(0, value));
 }
 
 export function createDefaultState(): DojoState {
@@ -34,6 +46,11 @@ export function createDefaultState(): DojoState {
       dakuten: false,
       combo: false,
       unlockAllOverride: false,
+    },
+    bestAccuracy: {
+      basic: null,
+      dakuten: null,
+      combo: null,
     },
     badges: [],
     fontStyle: "print",
@@ -81,6 +98,14 @@ export function loadDojoState(
             unlockAllOverride: Boolean(parsed.unlockedSets.unlockAllOverride),
           }
         : fallback.unlockedSets,
+      bestAccuracy:
+        parsed.bestAccuracy && typeof parsed.bestAccuracy === "object"
+          ? {
+              basic: parseOptionalPercent(parsed.bestAccuracy.basic),
+              dakuten: parseOptionalPercent(parsed.bestAccuracy.dakuten),
+              combo: parseOptionalPercent(parsed.bestAccuracy.combo),
+            }
+          : fallback.bestAccuracy,
       badges: Array.isArray(parsed.badges) ? parsed.badges : [],
       fontStyle: parsed.fontStyle === "handwriting" ? "handwriting" : "print",
     };
