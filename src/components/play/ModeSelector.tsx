@@ -4,10 +4,12 @@ import {
   Eye,
   Flame,
   Lock,
+  MessageSquareText,
   Play,
   Timer,
 } from "lucide-react";
 import type { KanaSet } from "../../data/kana";
+import type { SentenceTrack } from "../../data/sentences";
 import { VISUAL_GROUPS, type VisualGroupId } from "../../data/visualGroups";
 import { formatSeconds, type GameMode } from "../../engine/session";
 import type { BestSetAccuracy } from "../../store/storage";
@@ -49,6 +51,39 @@ const MODES: Array<{
     desc: "Today's seeded sequence for fair comparisons",
     icon: Calendar,
   },
+  {
+    id: "sentences",
+    label: "Sentences",
+    desc: "Type hiragana & katakana sentences word by word",
+    icon: MessageSquareText,
+  },
+];
+
+const SENTENCE_TRACKS: Array<{
+  id: SentenceTrack;
+  label: string;
+  desc: string;
+}> = [
+  {
+    id: "progressive",
+    label: "Progressive (L1 → L3)",
+    desc: "6 sentences: starts with simple hiragana, adds everyday katakana, then longer phrases.",
+  },
+  {
+    id: 1,
+    label: "Level 1 · Hiragana",
+    desc: "Short pure hiragana sentences like “he eats sushi” and “we go to school”.",
+  },
+  {
+    id: 2,
+    label: "Level 2 · + Katakana",
+    desc: "Everyday sentences mixing hiragana with common katakana loanwords.",
+  },
+  {
+    id: 3,
+    label: "Level 3 · Longer",
+    desc: "Longer hiragana + katakana sentences for reading fluency and vocabulary.",
+  },
 ];
 
 interface ModeSelectorProps {
@@ -58,6 +93,8 @@ interface ModeSelectorProps {
   onChangeSet: (set: KanaSet) => void;
   selectedGroupIds: VisualGroupId[];
   onToggleGroupId: (id: VisualGroupId) => void;
+  sentenceTrack: SentenceTrack;
+  onChangeSentenceTrack: (track: SentenceTrack) => void;
   unlockedSets: { dakuten: boolean; combo: boolean; unlockAllOverride: boolean };
   bestAccuracy: BestSetAccuracy;
   currentAccuracy: { basic: number | null; dakuten: number | null };
@@ -76,6 +113,8 @@ export function ModeSelector({
   onChangeSet,
   selectedGroupIds,
   onToggleGroupId,
+  sentenceTrack,
+  onChangeSentenceTrack,
   unlockedSets,
   bestAccuracy,
   currentAccuracy,
@@ -122,7 +161,8 @@ export function ModeSelector({
                 : formatSeconds(lastRunSummary.effectiveTimeMs)}
             </span>
             <span className="font-mono text-stone-500 dark:text-stone-400">
-              {lastRunSummary.kpm.toFixed(1)} KPM
+              {lastRunSummary.kpm.toFixed(1)}{" "}
+              {lastRunSummary.mode === "sentences" ? "WPM" : "KPM"}
             </span>
           </div>
           {onViewLastResults && (
@@ -155,7 +195,7 @@ export function ModeSelector({
       )}
 
       {/* Mode grid */}
-      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
         {MODES.map((m) => {
           const Icon = m.icon;
           const active = mode === m.id && !customCharsLabel;
@@ -193,8 +233,8 @@ export function ModeSelector({
         })}
       </div>
 
-      {/* Set selector (not shown for lookalike since lookalike uses Basic 46 visual families) */}
-      {!customCharsLabel && mode !== "lookalike" && (
+      {/* Set selector (not shown for lookalike or sentences) */}
+      {!customCharsLabel && mode !== "lookalike" && mode !== "sentences" && (
         <div className="space-y-2 border-t border-stone-100 pt-3.5 dark:border-stone-800">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400">
@@ -289,6 +329,34 @@ export function ModeSelector({
               </div>
             );
           })()}
+        </div>
+      )}
+
+      {/* Sentence track selector when Sentences mode is active */}
+      {!customCharsLabel && mode === "sentences" && (
+        <div className="space-y-2 border-t border-stone-100 pt-3.5 dark:border-stone-800">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400">
+              Sentence level:
+            </span>
+            {SENTENCE_TRACKS.map((t) => (
+              <button
+                key={String(t.id)}
+                type="button"
+                onClick={() => onChangeSentenceTrack(t.id)}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  sentenceTrack === t.id
+                    ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900"
+                    : "bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-stone-500 dark:text-stone-400">
+            {SENTENCE_TRACKS.find((t) => t.id === sentenceTrack)?.desc} English translation appears in small letters beneath each sentence.
+          </p>
         </div>
       )}
 

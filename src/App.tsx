@@ -15,6 +15,12 @@ import {
   type KanaEntry,
   type KanaSet,
 } from "./data/kana";
+import {
+  buildSentenceDeck,
+  type PracticeSentence,
+  type SentenceTrack,
+  type SentenceWord,
+} from "./data/sentences";
 import { VISUAL_GROUP_BY_ID, type VisualGroupId } from "./data/visualGroups";
 import {
   evaluateNewBadges,
@@ -53,6 +59,7 @@ import { LeaderboardView } from "./components/meta/LeaderboardView";
 import { StatsOverview } from "./components/meta/StatsOverview";
 import { ModeSelector } from "./components/play/ModeSelector";
 import { ResultsDialog, type RunSummary } from "./components/play/ResultsDialog";
+import { SentenceArena } from "./components/play/SentenceArena";
 import { TypingArena } from "./components/play/TypingArena";
 
 type TabId = "learn" | "play" | "stats" | "leaderboard";
@@ -81,11 +88,15 @@ export function App() {
   ]);
   const [customChars, setCustomChars] = useState<string[] | null>(null);
   const [customLabel, setCustomLabel] = useState<string | null>(null);
+  const [sentenceTrack, setSentenceTrack] = useState<SentenceTrack>("progressive");
 
   // Active run state
   const [running, setRunning] = useState(false);
   const [queue, setQueue] = useState<KanaEntry[]>([]);
   const [activeEntry, setActiveEntry] = useState<KanaEntry | null>(null);
+  const [sentenceDeck, setSentenceDeck] = useState<PracticeSentence[]>([]);
+  const [sentenceIndex, setSentenceIndex] = useState(0);
+  const [wordIndex, setWordIndex] = useState(0);
   const [samples, setSamples] = useState<AnswerSample[]>([]);
   const [ghostSplits, setGhostSplits] = useState<number[] | undefined>(undefined);
   const [elapsedMs, setElapsedMs] = useState(0);
@@ -102,6 +113,9 @@ export function App() {
   const mistakesRef = useRef(0);
   const runXpRef = useRef(0);
   const comboRef = useRef(0);
+  const sentenceDeckRef = useRef<PracticeSentence[]>([]);
+  const sentenceIndexRef = useRef(0);
+  const wordIndexRef = useRef(0);
 
   // Sync tab with URL hash for refresh/back safety on GitHub Pages
   useEffect(() => {
@@ -352,10 +366,9 @@ export function App() {
     async (opts?: {
       overrideMode?: GameMode;
       overridePool?: readonly KanaEntry[];
+      overrideSentenceTrack?: SentenceTrack;
     }) => {
       const runMode = opts?.overrideMode ?? mode;
-      const pool = opts?.overridePool ?? activePool;
-      if (pool.length === 0) return;
 
       finishingRef.current = false;
       samplesRef.current = [];
@@ -368,6 +381,33 @@ export function App() {
       setMistakes(0);
       setCombo(0);
       setElapsedMs(0);
+
+      if (runMode === "sentences") {
+        const track = opts?.overrideSentenceTrack ?? sentenceTrack;
+        const builtDeck = buildSentenceDeck(track);
+        sentenceDeckRef.current = builtDeck;
+        sentenceIndexRef.current = 0;
+        wordIndexRef.current = 0;
+        setSentenceDeck(builtDeck);
+        setSentenceIndex(0);
+        setWordIndex(0);
+        setQueue([]);
+        setActiveEntry(null);
+        setGhostSplits(undefined);
+        runStartRef.current = Date.now();
+        setRunning(true);
+        return;
+      }
+
+      const pool = opts?.overridePool ?? activePool;
+      if (pool.length === 0) return;
+
+      sentenceDeckRef.current = [];
+      sentenceIndexRef.current = 0;
+      wordIndexRef.current = 0;
+      setSentenceDeck([]);
+      setSentenceIndex(0);
+      setWordIndex(0);
 
       // Load PB ghost splits for Sprint / Daily
       if ((runMode === "sprint" || runMode === "daily") && !customChars) {
@@ -397,7 +437,7 @@ export function App() {
       runStartRef.current = Date.now();
       setRunning(true);
     },
-    [mode, activePool, customChars, kanaSet],
+    [mode, activePool, customChars, kanaSet, sentenceTrack],
   );
 
   const handleAnswerResult = useCallback(
@@ -484,10 +524,73 @@ export function App() {
     [mode, activePool, targetCount, queue, finishRun],
   );
 
+  const handleWordResult = useCallback(
+    (word: SentenceWord, ms: number, hadMistake: boolean) => {
+      if (hadMistake && ms === 0) {
+        mistakesRef.current += 1;
+        comboRef.current = 0;
+        setMistakes(mistakesRef.current);
+        setCombo(0);
+        return;
+      }
+
+      const nowElapsed = Date.now() - runStartRef.current;
+      const sample: AnswerSample = {
+        char: word.jp,
+        romaji: word.romaji,
+        gloss: word.gloss,
+        ms,
+        hadMistake,
+        elapsedAtFinishMs: nowElapsed,
+      };
+      samplesRef.current = [...samplesRef.current, sample];
+      setSamples(samplesRef.current);
+
+      if (!hadMistake) {
+        comboRef.current += 1;
+        setCombo(comboRef.current);
+        runXpRef.current += computeAnswerXp(ms, comboRef.current, false);
+      }
+
+      const deck = sentenceDeckRef.current;
+      const sIdx = sentenceIndexRef.current;
+      const wIdx = wordIndexRef.current;
+      const currentSentence = deck[sIdx];
+
+      if (!currentSentence) {
+        void finishRun(nowElapsed);
+        return;
+      }
+
+      if (wIdx + 1 < currentSentence.words.length) {
+        wordIndexRef.current = wIdx + 1;
+        setWordIndex(wIdx + 1);
+        return;
+      }
+
+      if (sIdx + 1 < deck.length) {
+        sentenceIndexRef.current = sIdx + 1;
+        wordIndexRef.current = 0;
+        setSentenceIndex(sIdx + 1);
+        setWordIndex(0);
+        return;
+      }
+
+      void finishRun(nowElapsed);
+    },
+    [finishRun],
+  );
+
   const handleStop = useCallback(() => {
     stopTimer();
     setRunning(false);
     setActiveEntry(null);
+    sentenceDeckRef.current = [];
+    sentenceIndexRef.current = 0;
+    wordIndexRef.current = 0;
+    setSentenceDeck([]);
+    setSentenceIndex(0);
+    setWordIndex(0);
   }, [stopTimer]);
 
   const handleChangeFont = (style: FontStyle) => {
@@ -526,6 +629,19 @@ export function App() {
     setMode("lookalike");
     navigateTab("play");
     void startRun({ overrideMode: "lookalike", overridePool: pool });
+  };
+
+  const handleTrySentences = () => {
+    setSummary(null);
+    setCustomChars(null);
+    setCustomLabel(null);
+    setMode("sentences");
+    setSentenceTrack("progressive");
+    navigateTab("play");
+    void startRun({
+      overrideMode: "sentences",
+      overrideSentenceTrack: "progressive",
+    });
   };
 
   const handleToggleGroup = (id: VisualGroupId) => {
@@ -676,6 +792,8 @@ export function App() {
                 onChangeSet={setKanaSet}
                 selectedGroupIds={selectedGroupIds}
                 onToggleGroupId={handleToggleGroup}
+                sentenceTrack={sentenceTrack}
+                onChangeSentenceTrack={setSentenceTrack}
                 unlockedSets={state.unlockedSets}
                 bestAccuracy={state.bestAccuracy}
                 currentAccuracy={currentSetAccuracy}
@@ -691,7 +809,30 @@ export function App() {
               />
             )}
 
-            {running && (
+            {running && mode === "sentences" && sentenceDeck[sentenceIndex] && (
+              <SentenceArena
+                sentence={sentenceDeck[sentenceIndex]}
+                sentenceIndex={sentenceIndex}
+                totalSentences={sentenceDeck.length}
+                wordIndex={wordIndex}
+                completedWords={samples.length}
+                totalWords={sentenceDeck.reduce(
+                  (sum, s) => sum + s.words.length,
+                  0,
+                )}
+                elapsedMs={elapsedMs}
+                mistakes={mistakes}
+                accuracy={liveAccuracy}
+                combo={combo}
+                fontClass={fontClass}
+                running={running}
+                onWordResult={handleWordResult}
+                onRestart={() => void startRun()}
+                onStop={handleStop}
+              />
+            )}
+
+            {running && mode !== "sentences" && (
               <TypingArena
                 mode={mode}
                 activeEntry={activeEntry}
@@ -755,6 +896,7 @@ export function App() {
         onClose={() => setSummary(null)}
         onRetry={() => void startRun()}
         onDrillSlowest={handleDrillSlowest}
+        onTrySentences={handleTrySentences}
         onViewLeaderboard={() => {
           setSummary(null);
           navigateTab("leaderboard");

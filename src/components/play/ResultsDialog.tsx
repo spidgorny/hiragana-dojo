@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import {
   Award,
   Flame,
+  MessageSquareText,
   RotateCcw,
   Sparkles,
   Trophy,
@@ -44,6 +45,7 @@ interface ResultsDialogProps {
   onRetry: () => void;
   onDrillSlowest: (chars: string[]) => void;
   onViewLeaderboard: () => void;
+  onTrySentences?: () => void;
 }
 
 export function ResultsDialog({
@@ -55,6 +57,7 @@ export function ResultsDialog({
   onRetry,
   onDrillSlowest,
   onViewLeaderboard,
+  onTrySentences,
 }: ResultsDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -144,7 +147,9 @@ export function ResultsDialog({
               <p className="mt-0.5 font-mono text-xl font-bold">
                 {summary.kpm.toFixed(1)}
               </p>
-              <p className="text-[10px] text-stone-500">KPM</p>
+              <p className="text-[10px] text-stone-500">
+                {summary.mode === "sentences" ? "WPM" : "KPM"}
+              </p>
             </div>
 
             <div className="rounded-2xl bg-stone-100 p-3 text-center dark:bg-stone-800">
@@ -208,9 +213,12 @@ export function ResultsDialog({
             if (!targetLabel) return null;
 
             const isQualifying =
+              summary.mode !== "sentences" &&
               !summary.isCustom &&
               summary.kanaSet === requiredSet &&
               (summary.mode === "sprint" || summary.mode === "daily");
+
+            if (summary.mode === "sentences") return null;
 
             if (isQualifying && summary.accuracy < 90) {
               const barPct = Math.min(100, (summary.accuracy / 90) * 100);
@@ -279,11 +287,16 @@ export function ResultsDialog({
           {summary.slowest.length > 0 && (
             <div className="mt-5">
               <p className="mb-2 text-xs font-bold uppercase tracking-wide text-stone-500 dark:text-stone-400">
-                Slowest / Missed Characters
+                {summary.mode === "sentences"
+                  ? "Slowest / Missed Words"
+                  : "Slowest / Missed Characters"}
               </p>
               <ul className="space-y-1.5">
                 {summary.slowest.map((item) => {
-                  const entry = KANA_BY_CHAR.get(item.char);
+                  const entry =
+                    summary.mode === "sentences"
+                      ? undefined
+                      : KANA_BY_CHAR.get(item.char);
                   return (
                     <li
                       key={item.char}
@@ -300,11 +313,15 @@ export function ResultsDialog({
                           <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
                             {item.romaji}
                           </span>
-                          {entry && (
+                          {entry ? (
                             <p className="truncate text-[11px] text-stone-500 dark:text-stone-400">
                               {entry.mnemonic}
                             </p>
-                          )}
+                          ) : item.gloss ? (
+                            <p className="truncate text-[11px] text-stone-500 dark:text-stone-400">
+                              {item.gloss}
+                            </p>
+                          ) : null}
                         </div>
                       </div>
                       <span className="shrink-0 font-mono text-[11px] text-stone-600 dark:text-stone-300">
@@ -332,7 +349,22 @@ export function ResultsDialog({
               <Trophy className="h-3.5 w-3.5" />
               Leaderboard
             </button>
-            {summary.slowest.length > 0 && (
+            {onTrySentences &&
+              summary.mode !== "sentences" &&
+              (summary.unlockedSetMessage?.includes("Dakuten") ||
+                ((summary.mode === "sprint" || summary.mode === "daily") &&
+                  summary.kanaSet === "basic" &&
+                  summary.accuracy >= 90)) && (
+                <button
+                  type="button"
+                  onClick={onTrySentences}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-200"
+                >
+                  <MessageSquareText className="h-3.5 w-3.5" />
+                  Try Sentences
+                </button>
+              )}
+            {summary.mode !== "sentences" && summary.slowest.length > 0 && (
               <button
                 type="button"
                 onClick={() =>

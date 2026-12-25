@@ -1,4 +1,10 @@
-export type GameMode = "sprint" | "mastery" | "lookalike" | "blitz" | "daily";
+export type GameMode =
+  | "sprint"
+  | "mastery"
+  | "lookalike"
+  | "blitz"
+  | "daily"
+  | "sentences";
 
 export const MISTAKE_PENALTY_MS = 3000;
 export const BLITZ_DURATION_MS = 60_000;
@@ -6,6 +12,7 @@ export const BLITZ_DURATION_MS = 60_000;
 export interface AnswerSample {
   char: string;
   romaji: string;
+  gloss?: string;
   ms: number;
   hadMistake: boolean;
   elapsedAtFinishMs: number;
@@ -85,6 +92,7 @@ export function computeAnswerXp(
 export interface SlowestKanaItem {
   char: string;
   romaji: string;
+  gloss?: string;
   avgMs: number;
   mistakes: number;
 }
@@ -95,7 +103,7 @@ export function computeSlowestKana(
 ): SlowestKanaItem[] {
   const byChar = new Map<
     string,
-    { romaji: string; totalMs: number; count: number; mistakes: number }
+    { romaji: string; gloss?: string; totalMs: number; count: number; mistakes: number }
   >();
 
   for (const s of samples) {
@@ -107,6 +115,7 @@ export function computeSlowestKana(
     } else {
       byChar.set(s.char, {
         romaji: s.romaji,
+        gloss: s.gloss,
         totalMs: s.ms,
         count: 1,
         mistakes: s.hadMistake ? 1 : 0,
@@ -118,6 +127,7 @@ export function computeSlowestKana(
     .map(([char, stats]) => ({
       char,
       romaji: stats.romaji,
+      gloss: stats.gloss,
       avgMs: Math.round(stats.totalMs / stats.count),
       mistakes: stats.mistakes,
     }))

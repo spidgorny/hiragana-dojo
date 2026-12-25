@@ -10,6 +10,7 @@ const MODE_TABS: Array<{ id: GameMode; label: string }> = [
   { id: "blitz", label: "60s Blitz" },
   { id: "lookalike", label: "Lookalike Drill" },
   { id: "mastery", label: "Mastery" },
+  { id: "sentences", label: "Sentences" },
 ];
 
 interface LeaderboardViewProps {
@@ -232,7 +233,7 @@ export function LeaderboardView({
                       )}
                     </td>
                     <td className="px-4 py-3 font-mono text-xs text-stone-700 dark:text-stone-300">
-                      {score.kpm.toFixed(1)} KPM
+                      {score.kpm.toFixed(1)} {mode === "sentences" ? "WPM" : "KPM"}
                     </td>
                     <td className="px-4 py-3 font-mono text-xs text-stone-700 dark:text-stone-300">
                       {score.accuracy.toFixed(1)}%
