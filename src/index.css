@@ -1,0 +1,65 @@
+@import "tailwindcss";
+@import "@fontsource/noto-sans-jp/400.css";
+@import "@fontsource/noto-sans-jp/700.css";
+@import "@fontsource/klee-one/400.css";
+@import "@fontsource/klee-one/600.css";
+
+@layer base {
+  body {
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      sans-serif;
+  }
+}
+
+.font-kana-print {
+  font-family: "Noto Sans JP", system-ui, sans-serif;
+}
+
+.font-kana-handwriting {
+  font-family: "Klee One", "Noto Sans JP", cursive, sans-serif;
+}
+
+@keyframes kana-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-10px);
+  }
+  40% {
+    transform: translateX(10px);
+  }
+  60% {
+    transform: translateX(-6px);
+  }
+  80% {
+    transform: translateX(6px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .animate-kana-shake {
+    animation: kana-shake 320ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  }
+
+  .kana-card-transition {
+    transition: transform 280ms ease, opacity 220ms ease, box-shadow 200ms ease,
+      border-color 200ms ease;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-kana-shake {
+    animation: none;
+  }
+
+  .kana-card-transition {
+    transition: none;
+  }
+}
+
+dialog::backdrop {
+  background: rgb(12 10 9 / 0.55);
+  backdrop-filter: blur(4px);
+}
