@@ -1,4 +1,5 @@
 import { KANA_BY_CHAR, type KanaConfusable } from "../../data/kana";
+import { useI18n } from "../../i18n/context";
 
 interface ConfusableStripProps {
   confusables: readonly KanaConfusable[];
@@ -9,12 +10,13 @@ export function ConfusableStrip({
   confusables,
   fontClass,
 }: ConfusableStripProps) {
+  const { t } = useI18n();
   if (confusables.length === 0) return null;
 
   return (
     <div className="mt-3 border-t border-stone-200 pt-2.5 text-left dark:border-stone-700">
       <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-        Don&apos;t confuse with
+        {t.dontConfuseWith}
       </p>
       <ul className="mt-1.5 space-y-1.5">
         {confusables.map((item) => {

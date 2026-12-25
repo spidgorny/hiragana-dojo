@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { KANA_BY_CHAR, type KanaEntry } from "../../data/kana";
 import type { KanaMasteryStat } from "../../engine/deck";
+import { useI18n } from "../../i18n/context";
+import type { TranslationDict } from "../../i18n/translations";
 
 interface MasteryHeatmapProps {
   entries: readonly KanaEntry[];
@@ -8,32 +10,35 @@ interface MasteryHeatmapProps {
   fontClass: string;
 }
 
-function tileTone(stat: KanaMasteryStat | undefined): {
+function tileTone(
+  stat: KanaMasteryStat | undefined,
+  t: TranslationDict,
+): {
   bg: string;
   label: string;
 } {
   if (!stat || stat.attempts === 0) {
     return {
       bg: "border-stone-200 bg-stone-100 text-stone-500 dark:border-stone-800 dark:bg-stone-800/60 dark:text-stone-400",
-      label: "Unseen",
+      label: t.masteryUnseen,
     };
   }
   const acc = (stat.attempts - stat.mistakes) / stat.attempts;
   if (stat.avgMs < 1000 && acc >= 0.9) {
     return {
       bg: "border-emerald-300 bg-emerald-100 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-200",
-      label: "Mastered",
+      label: t.masteryMastered,
     };
   }
   if (stat.avgMs < 1800 && acc >= 0.7) {
     return {
       bg: "border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700 dark:bg-amber-900/40 dark:text-amber-200",
-      label: "Learning",
+      label: t.masteryLearning,
     };
   }
   return {
     bg: "border-rose-300 bg-rose-100 text-rose-900 dark:border-rose-700 dark:bg-rose-900/45 dark:text-rose-200",
-    label: "Slow / error-prone",
+    label: t.masterySlowShort,
   };
 }
 
@@ -42,6 +47,7 @@ export function MasteryHeatmap({
   kanaStats,
   fontClass,
 }: MasteryHeatmapProps) {
+  const { t } = useI18n();
   const [selectedChar, setSelectedChar] = useState<string | null>(null);
   const selectedEntry = selectedChar ? KANA_BY_CHAR.get(selectedChar) ?? null : null;
   const selectedStat = selectedChar ? kanaStats[selectedChar] : undefined;
@@ -57,29 +63,29 @@ export function MasteryHeatmap({
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-xs font-bold uppercase tracking-wide text-stone-700 dark:text-stone-300">
-            Mastery Heatmap ({masteredCount} / {entries.length} mastered &lt;1s)
+            {t.heatmapTitlePrefix} ({masteredCount} / {entries.length} {t.heatmapMasteredSuffix})
           </h3>
           <p className="text-[11px] text-stone-500 dark:text-stone-400">
-            Click any tile to inspect speed, mnemonic &amp; confusable pairs
+            {t.heatmapSubtitle}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-[10px] font-medium text-stone-500 dark:text-stone-400">
           <span className="inline-flex items-center gap-1">
             <span className="h-2.5 w-2.5 rounded-sm bg-stone-200 dark:bg-stone-700" />
-            Unseen
+            {t.heatmapLegendUnseen}
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="h-2.5 w-2.5 rounded-sm bg-rose-400" />
-            Slow
+            {t.heatmapLegendSlow}
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="h-2.5 w-2.5 rounded-sm bg-amber-400" />
-            Learning
+            {t.heatmapLegendLearning}
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" />
-            &lt;1s Mastered
+            {t.heatmapLegendMastered}
           </span>
         </div>
       </div>
@@ -87,7 +93,7 @@ export function MasteryHeatmap({
       <div className="grid grid-cols-8 gap-1.5 sm:grid-cols-10 md:grid-cols-12">
         {entries.map((entry) => {
           const stat = kanaStats[entry.char];
-          const tone = tileTone(stat);
+          const tone = tileTone(stat, t);
           const isSelected = selectedChar === entry.char;
           return (
             <button
@@ -96,7 +102,7 @@ export function MasteryHeatmap({
               onClick={() =>
                 setSelectedChar(isSelected ? null : entry.char)
               }
-              title={`${entry.char} (${entry.romaji}) — ${tone.label}${stat ? `, ${Math.round(stat.avgMs)}ms avg` : ""}`}
+              title={`${entry.char} (${entry.romaji}) — ${tone.label}${stat ? `, ${Math.round(stat.avgMs)}ms` : ""}`}
               className={`flex aspect-square flex-col items-center justify-center rounded-lg border text-center transition ${tone.bg} ${
                 isSelected ? "ring-2 ring-emerald-600 ring-offset-1 dark:ring-offset-stone-900" : ""
               }`}
@@ -137,7 +143,7 @@ export function MasteryHeatmap({
               </p>
               {selectedEntry.confusables && selectedEntry.confusables.length > 0 && (
                 <p className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-300">
-                  Look-alike:{" "}
+                  {t.heatmapLookalike}:{" "}
                   {selectedEntry.confusables
                     .map((c) => `${c.char} (${c.diff})`)
                     .join(" · ")}
@@ -149,18 +155,18 @@ export function MasteryHeatmap({
           <div className="shrink-0 font-mono text-[11px] text-stone-600 sm:text-right dark:text-stone-300">
             {selectedStat && selectedStat.attempts > 0 ? (
               <>
-                <div>Avg {Math.round(selectedStat.avgMs)}ms</div>
+                <div>{t.avgLabel} {Math.round(selectedStat.avgMs)}ms</div>
                 <div>
                   {Math.round(
                     ((selectedStat.attempts - selectedStat.mistakes) /
                       selectedStat.attempts) *
                       100,
                   )}
-                  % acc · Box {selectedStat.box}/4
+                  % {t.accLabel} · Box {selectedStat.box}/4
                 </div>
               </>
             ) : (
-              <div>Not attempted yet</div>
+              <div>{t.heatmapNotAttempted}</div>
             )}
           </div>
         </div>

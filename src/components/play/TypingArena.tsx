@@ -16,6 +16,7 @@ import {
   computeComboMultiplier,
   type GameMode,
 } from "../../engine/session";
+import { useI18n } from "../../i18n/context";
 import { GhostProgressBar } from "./GhostProgressBar";
 
 interface TypingArenaProps {
@@ -51,6 +52,7 @@ export function TypingArena({
   onRestart,
   onStop,
 }: TypingArenaProps) {
+  const { t } = useI18n();
   const inputId = useId();
   const hintId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -218,7 +220,7 @@ export function TypingArena({
           className="flex items-center gap-2 rounded-xl border border-amber-400 bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-900 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200"
         >
           <TriangleAlert className="h-4 w-4 shrink-0" />
-          Japanese IME detected — switch to Latin/English keyboard to type romaji.
+          {t.imeWarning}
         </div>
       )}
 
@@ -236,7 +238,7 @@ export function TypingArena({
             }`}
           >
             <Flame className="h-3.5 w-3.5" />
-            {combo} streak · ×{multiplier}
+            {combo} {t.streak} · ×{multiplier}
           </span>
         </div>
 
@@ -249,11 +251,11 @@ export function TypingArena({
               onRestart();
               inputRef.current?.focus();
             }}
-            title="Restart run"
+            title={t.restart}
             className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Restart
+            {t.restart}
           </button>
           <button
             type="button"
@@ -261,11 +263,11 @@ export function TypingArena({
               e.stopPropagation();
               onStop();
             }}
-            title="Stop run (Esc)"
+            title={`${t.stop} (Esc)`}
             className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700"
           >
             <Square className="h-3 w-3 fill-current" />
-            Stop
+            {t.stop}
           </button>
         </div>
 
@@ -384,12 +386,12 @@ export function TypingArena({
             ) : !isFocused ? (
               <p className="inline-flex items-center gap-1.5 text-xs text-stone-500 dark:text-stone-400">
                 <Keyboard className="h-3.5 w-3.5" />
-                Click anywhere or start typing to resume
+                {t.hintResume}
               </p>
             ) : (
               <p className="inline-flex items-center gap-1.5 text-xs text-stone-400 dark:text-stone-500">
                 <Keyboard className="h-3.5 w-3.5" />
-                Auto-advances on match · Backspace to edit · Esc to stop
+                {t.hintIdleKana}
               </p>
             )}
           </div>

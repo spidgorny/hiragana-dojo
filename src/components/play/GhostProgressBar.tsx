@@ -2,10 +2,11 @@ import { Ghost, Timer, TriangleAlert } from "lucide-react";
 import {
   BLITZ_DURATION_MS,
   formatSeconds,
-  formatSignedDelta,
   getGhostStatus,
   type GameMode,
 } from "../../engine/session";
+import { useI18n } from "../../i18n/context";
+import { formatSignedDeltaLocalized } from "../../i18n/translations";
 
 interface GhostProgressBarProps {
   mode: GameMode;
@@ -26,6 +27,7 @@ export function GhostProgressBar({
   accuracy,
   ghostSplits,
 }: GhostProgressBarProps) {
+  const { lang, t } = useI18n();
   const isBlitz = mode === "blitz";
   const progressPct = isBlitz
     ? Math.min(100, (elapsedMs / BLITZ_DURATION_MS) * 100)
@@ -61,7 +63,7 @@ export function GhostProgressBar({
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs font-medium">
         <div className="flex items-center gap-3">
           <span className="font-mono text-sm font-bold text-stone-900 dark:text-stone-100">
-            {isBlitz ? `${completedCount} hit` : `${completedCount} / ${targetCount}`}
+            {isBlitz ? `${completedCount} ${t.hitLabel}` : `${completedCount} / ${targetCount}`}
           </span>
           <span className="inline-flex items-center gap-1 font-mono text-stone-700 dark:text-stone-300">
             <Timer className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -69,7 +71,7 @@ export function GhostProgressBar({
           </span>
           {accuracy !== null && (
             <span
-              title="Current run accuracy"
+              title={t.currentRunAccTitle}
               className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold ${accuracyClass}`}
             >
               {accuracy.toFixed(1)}%
@@ -78,7 +80,7 @@ export function GhostProgressBar({
           {mistakes > 0 && (
             <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
               <TriangleAlert className="h-3 w-3" />
-              {mistakes} ({mistakes * 3}s pen.)
+              {mistakes} ({mistakes * 3}s {t.penLabel})
             </span>
           )}
         </div>
@@ -94,7 +96,7 @@ export function GhostProgressBar({
             }`}
           >
             <Ghost className="h-3 w-3" />
-            PB {formatSignedDelta(ghost.deltaMs)}
+            PB {formatSignedDeltaLocalized(ghost.deltaMs, lang)}
           </span>
         )}
       </div>
@@ -112,7 +114,7 @@ export function GhostProgressBar({
           <div
             className="pointer-events-none absolute -top-1.5 flex -translate-x-1/2 flex-col items-center"
             style={{ left: `${ghostPct}%` }}
-            title="Your Personal Best ghost pace"
+            title={t.pbGhostTitle}
           >
             <span className="h-5 w-1 rounded-full bg-stone-900/70 ring-2 ring-white dark:bg-stone-100/80 dark:ring-stone-900" />
           </div>

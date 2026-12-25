@@ -1,6 +1,7 @@
 import type { FontStyle } from "../components/learn/VisualGroupGrid";
 import type { UnlockedSets } from "../engine/badges";
 import type { KanaMasteryStat } from "../engine/deck";
+import type { Language } from "../i18n/translations";
 
 export const STORAGE_KEY = "hiragana-dojo:v1";
 
@@ -28,6 +29,7 @@ export interface DojoState {
   bestAccuracy: BestSetAccuracy;
   badges: string[];
   fontStyle: FontStyle;
+  language?: Language;
 }
 
 function parseOptionalPercent(value: unknown): number | null {
@@ -111,6 +113,10 @@ export function loadDojoState(
           : fallback.bestAccuracy,
       badges: Array.isArray(parsed.badges) ? parsed.badges : [],
       fontStyle: parsed.fontStyle === "handwriting" ? "handwriting" : "print",
+      language:
+        parsed.language === "ru" || parsed.language === "en"
+          ? parsed.language
+          : undefined,
     };
   } catch {
     return fallback;

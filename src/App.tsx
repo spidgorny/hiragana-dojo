@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BarChart3,
   BookOpen,
+  ExternalLink,
   Flame,
+  Languages,
   Play,
   Trophy,
   Type,
@@ -50,6 +52,14 @@ import {
   type AnswerSample,
   type GameMode,
 } from "./engine/session";
+import { I18nProvider } from "./i18n/context";
+import {
+  GITHUB_REPO_URL,
+  RANK_NAMES_RU,
+  TRANSLATIONS,
+  detectBrowserLanguage,
+  type Language,
+} from "./i18n/translations";
 import { defaultScoreStore } from "./store/localScoreStore";
 import {
   loadDojoState,
@@ -334,6 +344,13 @@ export function App() {
         setLeaderboardToken((t) => t + 1);
       }
 
+      const unlockedSet: "dakuten" | "combo" | null =
+        !prev.unlockedSets.dakuten && unlockCheck.next.dakuten
+          ? "dakuten"
+          : !prev.unlockedSets.combo && unlockCheck.next.combo
+            ? "combo"
+            : null;
+
       const runSummary: RunSummary = {
         mode,
         kanaSet: mode === "lookalike" ? "basic" : kanaSet,
@@ -350,6 +367,7 @@ export function App() {
         slowest: computeSlowestKana(finalSamples, 5),
         newBadges,
         unlockedSetMessage: unlockCheck.message,
+        unlockedSet,
       };
       setSummary(runSummary);
       setLastRunSummary(runSummary);
@@ -687,6 +705,12 @@ export function App() {
   };
 
   const rank = getDojoRank(state.xp);
+  const activeLang: Language = state.language ?? detectBrowserLanguage();
+  const t = TRANSLATIONS[activeLang];
+  const displayRankName =
+    activeLang === "ru"
+      ? (RANK_NAMES_RU[rank.current.name] ?? rank.current.name)
+      : rank.current.name;
   const completedCount =
     mode === "sprint" || mode === "daily" || mode === "lookalike"
       ? samples.filter((s) => !s.hadMistake).length
@@ -711,7 +735,13 @@ export function App() {
   );
 
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900 dark:bg-stone-950 dark:text-stone-100">
+    <I18nProvider
+      language={activeLang}
+      onChangeLanguage={(nextLang) =>
+        setState((prev) => ({ ...prev, language: nextLang }))
+      }
+    >
+    <div className="flex min-h-screen flex-col bg-stone-50 text-stone-900 dark:bg-stone-950 dark:text-stone-100">
       {/* Top Navigation */}
       <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-white/90 backdrop-blur-md dark:border-stone-800 dark:bg-stone-900/90">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
@@ -729,7 +759,7 @@ export function App() {
             <div>
               <h1 className="text-base font-bold leading-none">Hiragana Dojo</h1>
               <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
-                Visual lookalikes · speed sprints
+                {t.subtitle}
               </p>
             </div>
           </button>
@@ -740,10 +770,10 @@ export function App() {
           >
             {(
               [
-                { id: "learn", label: "Learn", icon: BookOpen },
-                { id: "play", label: "Play", icon: Play },
-                { id: "stats", label: "Stats", icon: BarChart3 },
-                { id: "leaderboard", label: "Board", icon: Trophy },
+                { id: "learn", label: t.navLearn, icon: BookOpen },
+                { id: "play", label: t.navPlay, icon: Play },
+                { id: "stats", label: t.navStats, icon: BarChart3 },
+                { id: "leaderboard", label: t.navBoard, icon: Trophy },
               ] as const
             ).map((item) => {
               const Icon = item.icon;
@@ -767,7 +797,22 @@ export function App() {
           </nav>
 
           {/* Status pills */}
-          <div className="hidden items-center gap-2 sm:flex">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                setState((prev) => ({
+                  ...prev,
+                  language: activeLang === "ru" ? "en" : "ru",
+                }))
+              }
+              title={t.langToggleTitle}
+              aria-label={t.langToggleTitle}
+              className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] font-bold uppercase text-stone-700 hover:bg-stone-100 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200"
+            >
+              <Languages className="h-3 w-3" />
+              {activeLang}
+            </button>
             <button
               type="button"
               onClick={() =>
@@ -775,27 +820,28 @@ export function App() {
                   state.fontStyle === "print" ? "handwriting" : "print",
                 )
               }
-              title="Toggle Print / Handwriting kana font"
-              className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-100 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200"
+              title={t.fontToggleTitle}
+              className="hidden items-center gap-1 rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-100 sm:inline-flex dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200"
             >
               <Type className="h-3 w-3" />
-              {state.fontStyle === "print" ? "Print" : "Hand"}
+              {state.fontStyle === "print" ? t.fontPrint : t.fontHandShort}
             </button>
             <span
-              className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${rank.current.colorClass}`}
+              className={`hidden rounded-full px-2.5 py-1 text-[11px] font-bold sm:inline-flex ${rank.current.colorClass}`}
             >
-              {rank.current.name} · {state.xp} XP
+              {displayRankName} · {state.xp} XP
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2.5 py-1 text-[11px] font-bold text-orange-800 dark:bg-orange-950/60 dark:text-orange-300">
+            <span className="hidden items-center gap-1 rounded-full bg-orange-100 px-2.5 py-1 text-[11px] font-bold text-orange-800 sm:inline-flex dark:bg-orange-950/60 dark:text-orange-300">
               <Flame className="h-3 w-3" />
-              {state.streak.current}d
+              {state.streak.current}
+              {t.streakUnit}
             </span>
           </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:py-8">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:py-8">
         {tab === "learn" && (
           <VisualGroupGrid
             fontStyle={state.fontStyle}
@@ -935,6 +981,32 @@ export function App() {
           navigateTab("leaderboard");
         }}
       />
+
+      <footer className="mt-10 border-t border-stone-200/80 bg-white/70 py-5 dark:border-stone-800 dark:bg-stone-900/60">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 text-xs text-stone-500 dark:text-stone-400">
+          <span>
+            Hiragana Dojo · {t.footerNote}{" "}
+            <a
+              href={GITHUB_REPO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-semibold text-emerald-700 underline-offset-2 hover:underline dark:text-emerald-400"
+            >
+              {t.footerGithub}
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          </span>
+          <a
+            href={GITHUB_REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-mono text-[11px] text-stone-400 transition hover:text-stone-700 dark:text-stone-500 dark:hover:text-stone-300"
+          >
+            spidgorny/hiragana-dojo
+          </a>
+        </div>
+      </footer>
     </div>
+    </I18nProvider>
   );
 }

@@ -1,4 +1,5 @@
 import { computeRollingKpmSeries, type AnswerSample } from "../../engine/session";
+import { useI18n } from "../../i18n/context";
 
 interface KpmSparklineProps {
   samples: readonly AnswerSample[];
@@ -6,6 +7,7 @@ interface KpmSparklineProps {
 }
 
 export function KpmSparkline({ samples, windowSize = 5 }: KpmSparklineProps) {
+  const { t } = useI18n();
   const series = computeRollingKpmSeries(samples, windowSize);
   const currentKpm = series.length > 0 ? series[series.length - 1] : 0;
   const peakKpm = series.length > 0 ? Math.max(...series) : 0;
@@ -43,10 +45,10 @@ export function KpmSparkline({ samples, windowSize = 5 }: KpmSparklineProps) {
       <div className="mb-2 flex items-center justify-between gap-2">
         <div>
           <h3 className="text-xs font-bold uppercase tracking-wide text-stone-700 dark:text-stone-300">
-            Rolling Pace (KPM)
+            {t.kpmTitle}
           </h3>
           <p className="text-[11px] text-stone-500 dark:text-stone-400">
-            {windowSize}-kana moving average · Peak{" "}
+            {windowSize} · {t.kpmMovingAvg}{" "}
             <strong className="font-mono text-stone-700 dark:text-stone-200">
               {peakKpm.toFixed(1)}
             </strong>{" "}
@@ -60,7 +62,7 @@ export function KpmSparkline({ samples, windowSize = 5 }: KpmSparklineProps) {
 
       {series.length < 2 ? (
         <div className="flex h-[110px] items-center justify-center rounded-xl bg-stone-50 text-xs text-stone-400 dark:bg-stone-800/40 dark:text-stone-500">
-          Answer 2+ kana to trace your live pace
+          {t.kpmEmpty}
         </div>
       ) : (
         <svg

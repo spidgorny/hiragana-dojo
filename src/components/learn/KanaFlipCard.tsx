@@ -1,4 +1,6 @@
 import type { KanaEntry } from "../../data/kana";
+import { useI18n } from "../../i18n/context";
+import type { TranslationDict } from "../../i18n/translations";
 import { ConfusableStrip } from "./ConfusableStrip";
 
 export interface SimpleKanaStat {
@@ -16,26 +18,29 @@ interface KanaFlipCardProps {
   stat?: SimpleKanaStat;
 }
 
-function getMasteryDot(stat?: SimpleKanaStat): { color: string; label: string } {
+function getMasteryDot(
+  stat: SimpleKanaStat | undefined,
+  t: TranslationDict,
+): { color: string; label: string } {
   if (!stat || stat.attempts === 0) {
-    return { color: "bg-stone-300 dark:bg-stone-700", label: "Not practiced" };
+    return { color: "bg-stone-300 dark:bg-stone-700", label: t.masteryNotPracticed };
   }
   const accuracy = (stat.attempts - stat.mistakes) / stat.attempts;
   if (stat.avgMs < 1000 && accuracy >= 0.9) {
     return {
       color: "bg-emerald-500",
-      label: `Mastered (${Math.round(stat.avgMs)}ms avg)`,
+      label: `${t.masteryMastered} (${Math.round(stat.avgMs)}ms)`,
     };
   }
   if (stat.avgMs < 1800 && accuracy >= 0.7) {
     return {
       color: "bg-amber-500",
-      label: `Learning (${Math.round(stat.avgMs)}ms avg)`,
+      label: `${t.masteryLearning} (${Math.round(stat.avgMs)}ms)`,
     };
   }
   return {
     color: "bg-rose-500",
-    label: `Needs practice (${Math.round(stat.avgMs)}ms avg)`,
+    label: `${t.masteryNeedsPractice} (${Math.round(stat.avgMs)}ms)`,
   };
 }
 
@@ -46,7 +51,8 @@ export function KanaFlipCard({
   fontClass,
   stat,
 }: KanaFlipCardProps) {
-  const dot = getMasteryDot(stat);
+  const { t } = useI18n();
+  const dot = getMasteryDot(stat, t);
 
   return (
     <button
@@ -55,8 +61,8 @@ export function KanaFlipCard({
       aria-pressed={flipped}
       aria-label={
         flipped
-          ? `${entry.char} (${entry.romaji}). ${entry.mnemonic}. Press to hide hint.`
-          : `${entry.set === "katakana" ? "Katakana" : "Hiragana"} ${entry.char}. Press to reveal romaji and mnemonic.`
+          ? `${entry.char} (${entry.romaji}). ${entry.mnemonic}`
+          : `${entry.set === "katakana" ? "Katakana" : "Hiragana"} ${entry.char}. ${t.clickToFlip}.`
       }
       className={`kana-card-transition group relative flex min-h-[156px] w-full flex-col rounded-2xl border p-4 text-left shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
         flipped
@@ -78,7 +84,7 @@ export function KanaFlipCard({
             {entry.char}
           </span>
           <span className="mt-4 text-[11px] font-medium text-stone-400 group-hover:text-emerald-600 dark:text-stone-500 dark:group-hover:text-emerald-400">
-            Click to flip
+            {t.clickToFlip}
           </span>
         </div>
       ) : (
@@ -113,8 +119,8 @@ export function KanaFlipCard({
 
           {stat && stat.attempts > 0 && (
             <p className="mt-auto pt-2.5 text-[11px] font-mono text-stone-500 dark:text-stone-400">
-              Avg {Math.round(stat.avgMs)}ms ·{" "}
-              {Math.round(((stat.attempts - stat.mistakes) / stat.attempts) * 100)}% acc
+              {t.avgLabel} {Math.round(stat.avgMs)}ms ·{" "}
+              {Math.round(((stat.attempts - stat.mistakes) / stat.attempts) * 100)}% {t.accLabel}
             </p>
           )}
         </div>

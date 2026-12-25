@@ -16,6 +16,8 @@ import {
   type GameMode,
   type SlowestKanaItem,
 } from "../../engine/session";
+import { useI18n } from "../../i18n/context";
+import { BADGE_TRANSLATIONS_RU } from "../../i18n/translations";
 import type { BestSetAccuracy } from "../../store/storage";
 
 export interface RunSummary {
@@ -34,6 +36,7 @@ export interface RunSummary {
   slowest: SlowestKanaItem[];
   newBadges: BadgeDefinition[];
   unlockedSetMessage?: string | null;
+  unlockedSet?: "dakuten" | "combo" | null;
 }
 
 interface ResultsDialogProps {
@@ -59,7 +62,25 @@ export function ResultsDialog({
   onViewLeaderboard,
   onTrySentences,
 }: ResultsDialogProps) {
+  const { lang, t } = useI18n();
   const dialogRef = useRef<HTMLDialogElement>(null);
+
+  const modeLabel = (m: GameMode) => {
+    switch (m) {
+      case "sprint":
+        return t.modeSprint;
+      case "mastery":
+        return t.modeMastery;
+      case "lookalike":
+        return t.modeLookalike;
+      case "blitz":
+        return t.modeBlitz;
+      case "daily":
+        return t.modeDaily;
+      case "sentences":
+        return t.modeSentences;
+    }
+  };
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -100,22 +121,22 @@ export function ResultsDialog({
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-2xl font-bold">Run Complete</h2>
+                <h2 className="text-2xl font-bold">{t.runComplete}</h2>
                 {summary.isNewPb && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
                     <Trophy className="h-3.5 w-3.5" />
-                    New Personal Best!
+                    {t.newPersonalBest}
                   </span>
                 )}
               </div>
               <p className="mt-1 text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">
-                Mode: {summary.mode} · +{summary.xpEarned} XP earned
+                {t.modeLabel}: {modeLabel(summary.mode)} · +{summary.xpEarned} {t.xpEarnedSuffix}
               </p>
             </div>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close results"
+              aria-label={t.closeResults}
               className="rounded-lg p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700 dark:hover:bg-stone-800 dark:hover:text-stone-200"
             >
               <X className="h-5 w-5" />
@@ -126,7 +147,7 @@ export function ResultsDialog({
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-2xl bg-emerald-50 p-3 text-center dark:bg-emerald-950/40">
               <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                {summary.mode === "blitz" ? "Hits" : "Final Time"}
+                {summary.mode === "blitz" ? t.hitsCard : t.finalTimeCard}
               </p>
               <p className="mt-0.5 font-mono text-xl font-bold text-emerald-900 dark:text-emerald-100">
                 {summary.mode === "blitz"
@@ -135,14 +156,14 @@ export function ResultsDialog({
               </p>
               {summary.mode !== "blitz" && summary.mistakes > 0 && (
                 <p className="text-[10px] text-rose-600 dark:text-rose-400">
-                  incl. +{Math.round((summary.mistakes * MISTAKE_PENALTY_MS) / 1000)}s
+                  {t.inclLabel} +{Math.round((summary.mistakes * MISTAKE_PENALTY_MS) / 1000)}s
                 </p>
               )}
             </div>
 
             <div className="rounded-2xl bg-stone-100 p-3 text-center dark:bg-stone-800">
               <p className="text-[11px] font-medium text-stone-600 dark:text-stone-400">
-                Pace
+                {t.paceCard}
               </p>
               <p className="mt-0.5 font-mono text-xl font-bold">
                 {summary.kpm.toFixed(1)}
@@ -154,7 +175,7 @@ export function ResultsDialog({
 
             <div className="rounded-2xl bg-stone-100 p-3 text-center dark:bg-stone-800">
               <p className="text-[11px] font-medium text-stone-600 dark:text-stone-400">
-                Accuracy
+                {t.accuracyCard}
               </p>
               <p
                 className={`mt-0.5 font-mono text-xl font-bold ${
@@ -168,13 +189,13 @@ export function ResultsDialog({
                 {summary.accuracy.toFixed(1)}%
               </p>
               <p className="text-[10px] text-stone-500">
-                {summary.mistakes} {summary.mistakes === 1 ? "miss" : "misses"}
+                {summary.mistakes} {summary.mistakes === 1 ? t.missSingular : t.missPlural}
               </p>
             </div>
 
             <div className="rounded-2xl bg-stone-100 p-3 text-center dark:bg-stone-800">
               <p className="text-[11px] font-medium text-stone-600 dark:text-stone-400">
-                XP Gain
+                {t.xpGainCard}
               </p>
               <p className="mt-0.5 font-mono text-xl font-bold text-amber-600 dark:text-amber-400">
                 +{summary.xpEarned}
@@ -186,27 +207,28 @@ export function ResultsDialog({
           {summary.unlockedSetMessage ? (
             <div className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-sm font-semibold text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-200">
               <Sparkles className="h-4 w-4 shrink-0" />
-              {summary.unlockedSetMessage}
+              {summary.unlockedSet === "dakuten"
+                ? t.unlockedDakutenMsg
+                : summary.unlockedSet === "combo"
+                  ? t.unlockedComboMsg
+                  : summary.unlockedSetMessage}
             </div>
           ) : (() => {
             let targetLabel: string | null = null;
             let requiredSet: KanaSet = "basic";
-            let requiredSetLabel = "Basic 46";
             let bestQualifying: number | null = null;
 
             if (!unlockedSets.dakuten && !unlockedSets.unlockAllOverride) {
-              targetLabel = "Dakuten 25";
+              targetLabel = t.setDakuten;
               requiredSet = "basic";
-              requiredSetLabel = "Basic 46";
               bestQualifying = bestAccuracy.basic;
             } else if (
               !unlockedSets.combo &&
               !unlockedSets.unlockAllOverride &&
               summary.kanaSet === "dakuten"
             ) {
-              targetLabel = "Combos 33";
+              targetLabel = t.setCombo;
               requiredSet = "dakuten";
-              requiredSetLabel = "Dakuten 25";
               bestQualifying = bestAccuracy.dakuten;
             }
 
@@ -226,11 +248,11 @@ export function ResultsDialog({
                 <div className="mt-4 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-xs text-stone-700 dark:border-stone-700 dark:bg-stone-800/70 dark:text-stone-300">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-stone-900 dark:text-stone-100">
-                      Unlock {targetLabel}: {summary.accuracy.toFixed(1)}% / 90% needed
+                      {t.unlockProgressTitle} {targetLabel}: {summary.accuracy.toFixed(1)}% / 90% {t.neededLabel}
                     </span>
                     {bestQualifying !== null && bestQualifying > summary.accuracy && (
                       <span className="font-mono text-[11px] text-stone-500 dark:text-stone-400">
-                        Best: {bestQualifying.toFixed(1)}%
+                        {t.bestLabel}: {bestQualifying.toFixed(1)}%
                       </span>
                     )}
                   </div>
@@ -247,14 +269,13 @@ export function ResultsDialog({
             if (!isQualifying) {
               return (
                 <div className="mt-4 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-xs text-stone-700 dark:border-stone-700 dark:bg-stone-800/70 dark:text-stone-300">
-                  You scored{" "}
+                  {t.qualifyingNoticeStart}{" "}
                   <strong className="font-mono">{summary.accuracy.toFixed(1)}%</strong>{" "}
-                  in <strong>{summary.mode}</strong>. {targetLabel} unlocks by clearing{" "}
-                  <strong>{requiredSetLabel}</strong> in <strong>46 Sprint</strong> or{" "}
-                  <strong>Daily Challenge</strong> at ≥90% accuracy.
+                  {t.qualifyingNoticeMid} <strong>{modeLabel(summary.mode)}</strong>.{" "}
+                  {targetLabel} {t.qualifyingNoticeEnd}
                   {bestQualifying !== null && (
                     <span className="ml-1 font-mono text-stone-500 dark:text-stone-400">
-                      Best qualifying: {bestQualifying.toFixed(1)}%.
+                      {t.bestQualifyingLabel}: {bestQualifying.toFixed(1)}%.
                     </span>
                   )}
                 </div>
@@ -268,18 +289,24 @@ export function ResultsDialog({
             <div className="mt-4 space-y-2">
               <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-amber-700 dark:text-amber-400">
                 <Award className="h-3.5 w-3.5" />
-                Badges Earned
+                {t.badgesEarned}
               </p>
               <div className="flex flex-wrap gap-2">
-                {summary.newBadges.map((b) => (
-                  <span
-                    key={b.id}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200"
-                  >
-                    <span>{b.emoji}</span>
-                    {b.name}
-                  </span>
-                ))}
+                {summary.newBadges.map((b) => {
+                  const name =
+                    lang === "ru"
+                      ? (BADGE_TRANSLATIONS_RU[b.id]?.name ?? b.name)
+                      : b.name;
+                  return (
+                    <span
+                      key={b.id}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200"
+                    >
+                      <span>{b.emoji}</span>
+                      {name}
+                    </span>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -287,9 +314,7 @@ export function ResultsDialog({
           {summary.slowest.length > 0 && (
             <div className="mt-5">
               <p className="mb-2 text-xs font-bold uppercase tracking-wide text-stone-500 dark:text-stone-400">
-                {summary.mode === "sentences"
-                  ? "Slowest / Missed Words"
-                  : "Slowest / Missed Characters"}
+                {summary.mode === "sentences" ? t.slowestWords : t.slowestChars}
               </p>
               <ul className="space-y-1.5">
                 {summary.slowest.map((item) => {
@@ -328,7 +353,7 @@ export function ResultsDialog({
                         {item.avgMs}ms
                         {item.mistakes > 0 && (
                           <span className="ml-1 font-semibold text-rose-600 dark:text-rose-400">
-                            · {item.mistakes}× miss
+                            · {item.mistakes}× {t.missTag}
                           </span>
                         )}
                       </span>
@@ -347,11 +372,12 @@ export function ResultsDialog({
               className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800"
             >
               <Trophy className="h-3.5 w-3.5" />
-              Leaderboard
+              {t.leaderboardBtn}
             </button>
             {onTrySentences &&
               summary.mode !== "sentences" &&
-              (summary.unlockedSetMessage?.includes("Dakuten") ||
+              (summary.unlockedSet === "dakuten" ||
+                summary.unlockedSetMessage?.includes("Dakuten") ||
                 ((summary.mode === "sprint" || summary.mode === "daily") &&
                   summary.kanaSet === "basic" &&
                   summary.accuracy >= 90)) && (
@@ -361,7 +387,7 @@ export function ResultsDialog({
                   className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-200"
                 >
                   <MessageSquareText className="h-3.5 w-3.5" />
-                  Try Sentences
+                  {t.trySentencesBtn}
                 </button>
               )}
             {summary.mode !== "sentences" && summary.slowest.length > 0 && (
@@ -373,7 +399,7 @@ export function ResultsDialog({
                 className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200"
               >
                 <Flame className="h-3.5 w-3.5" />
-                Drill Slowest {summary.slowest.length}
+                {t.drillSlowestBtn} {summary.slowest.length}
               </button>
             )}
             <button
@@ -382,7 +408,7 @@ export function ResultsDialog({
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              Retry (R)
+              {t.retryBtn}
             </button>
           </div>
         </div>

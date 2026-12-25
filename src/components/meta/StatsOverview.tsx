@@ -8,6 +8,8 @@ import {
 } from "../../data/kana";
 import { getDojoRank } from "../../engine/badges";
 import { computeSetAccuracyPercent } from "../../engine/session";
+import { useI18n } from "../../i18n/context";
+import { RANK_NAMES_RU } from "../../i18n/translations";
 import type { DojoState } from "../../store/storage";
 import { MasteryHeatmap } from "../charts/MasteryHeatmap";
 import { BadgesPanel } from "./BadgesPanel";
@@ -25,8 +27,11 @@ export function StatsOverview({
   onToggleUnlockAll,
   onResetAll,
 }: StatsOverviewProps) {
+  const { lang, t } = useI18n();
   const [confirmReset, setConfirmReset] = useState(false);
   const rank = getDojoRank(state.xp);
+  const rankName = (name: string) =>
+    lang === "ru" ? (RANK_NAMES_RU[name] ?? name) : name;
 
   const basicMastered = BASIC_KANA.filter((e) => {
     const s = state.kanaStats[e.char];
@@ -52,12 +57,12 @@ export function StatsOverview({
         <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm dark:border-stone-800 dark:bg-stone-900">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400">
-              Dojo Rank
+              {t.dojoRank}
             </span>
             <span
               className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${rank.current.colorClass}`}
             >
-              {rank.current.name}
+              {rankName(rank.current.name)}
             </span>
           </div>
           <p className="mt-2 font-mono text-3xl font-bold text-stone-900 dark:text-stone-100">
@@ -71,28 +76,29 @@ export function StatsOverview({
           </div>
           <p className="mt-1.5 text-[11px] text-stone-500 dark:text-stone-400">
             {rank.next
-              ? `${rank.next.minXp - state.xp} XP to ${rank.next.name}`
-              : "Maximum Dojo rank achieved!"}
+              ? `${rank.next.minXp - state.xp} ${t.xpToNextPrefix} ${rankName(rank.next.name)}`
+              : t.maxRankAchieved}
           </p>
         </div>
 
         <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm dark:border-stone-800 dark:bg-stone-900">
           <span className="text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400">
-            Daily Streak
+            {t.dailyStreak}
           </span>
           <p className="mt-2 flex items-center gap-2 font-mono text-3xl font-bold text-stone-900 dark:text-stone-100">
             <Flame className="h-7 w-7 text-orange-500" />
-            {state.streak.current} {state.streak.current === 1 ? "day" : "days"}
+            {state.streak.current}{" "}
+            {state.streak.current === 1 ? t.daySingular : t.dayPlural}
           </p>
           <p className="mt-2 text-xs text-stone-500 dark:text-stone-400">
-            Best streak: <strong className="font-mono">{state.streak.best}</strong> days · Total runs:{" "}
-            <strong className="font-mono">{state.totalRuns}</strong>
+            {t.bestStreakLabel}: <strong className="font-mono">{state.streak.best}</strong> ·{" "}
+            {t.totalRunsLabel}: <strong className="font-mono">{state.totalRuns}</strong>
           </p>
         </div>
 
         <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm dark:border-stone-800 dark:bg-stone-900">
           <span className="text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400">
-            Basic 46 Mastery
+            {t.basicMasteryTitle}
           </span>
           <p className="mt-2 font-mono text-3xl font-bold text-emerald-700 dark:text-emerald-400">
             {basicMastered} / 46
@@ -100,23 +106,23 @@ export function StatsOverview({
           <p className="mt-2 text-xs text-stone-500 dark:text-stone-400">
             {state.bestAccuracy.basic !== null ? (
               <>
-                Best Sprint/Daily:{" "}
+                {t.bestSprintDaily}:{" "}
                 <strong className="font-mono text-stone-700 dark:text-stone-200">
                   {state.bestAccuracy.basic.toFixed(1)}%
                 </strong>
                 {basicLifetimeAcc !== null && (
-                  <> · Lifetime: <strong className="font-mono">{basicLifetimeAcc.toFixed(1)}%</strong></>
+                  <> · {t.lifetimeLabel}: <strong className="font-mono">{basicLifetimeAcc.toFixed(1)}%</strong></>
                 )}
               </>
             ) : basicLifetimeAcc !== null ? (
               <>
-                Lifetime accuracy:{" "}
+                {t.lifetimeLabel}:{" "}
                 <strong className="font-mono text-stone-700 dark:text-stone-200">
                   {basicLifetimeAcc.toFixed(1)}%
                 </strong>
               </>
             ) : (
-              <>Mastered = avg &lt;1,000ms and ≥90% accuracy</>
+              <>{t.basicMasteryRule}</>
             )}
           </p>
         </div>
@@ -158,7 +164,7 @@ export function StatsOverview({
       <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm dark:border-stone-800 dark:bg-stone-900">
         <h3 className="flex items-center gap-2 text-base font-bold text-stone-900 dark:text-stone-100">
           <ShieldCheck className="h-5 w-5 text-emerald-600" />
-          Set Unlocks &amp; Local Data
+          {t.unlocksAndDataTitle}
         </h3>
 
         <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -170,16 +176,16 @@ export function StatsOverview({
                 <Lock className="h-3.5 w-3.5 text-stone-400" />
               )}
               <span>
-                Dakuten 25:{" "}
+                {t.setDakuten}:{" "}
                 {dakutenUnlocked ? (
-                  "Unlocked"
+                  t.unlockedLabel
                 ) : (
                   <>
-                    Clear Basic 46 Sprint/Daily ≥90%
+                    {t.hintUnlockDakuten}
                     {state.bestAccuracy.basic !== null ? (
                       <>
                         {" "}
-                        · Best:{" "}
+                        · {t.bestLabel}:{" "}
                         <strong className="font-mono text-stone-800 dark:text-stone-200">
                           {state.bestAccuracy.basic.toFixed(1)}%
                         </strong>
@@ -187,7 +193,7 @@ export function StatsOverview({
                     ) : basicLifetimeAcc !== null ? (
                       <>
                         {" "}
-                        · Lifetime Basic:{" "}
+                        · {t.lifetimeBasicLabel}:{" "}
                         <strong className="font-mono text-stone-800 dark:text-stone-200">
                           {basicLifetimeAcc.toFixed(1)}%
                         </strong>
@@ -204,16 +210,16 @@ export function StatsOverview({
                 <Lock className="h-3.5 w-3.5 text-stone-400" />
               )}
               <span>
-                Combos 33:{" "}
+                {t.setCombo}:{" "}
                 {comboUnlocked ? (
-                  "Unlocked"
+                  t.unlockedLabel
                 ) : (
                   <>
-                    Clear Dakuten Sprint/Daily ≥90%
+                    {t.hintUnlockCombo}
                     {state.bestAccuracy.dakuten !== null ? (
                       <>
                         {" "}
-                        · Best:{" "}
+                        · {t.bestLabel}:{" "}
                         <strong className="font-mono text-stone-800 dark:text-stone-200">
                           {state.bestAccuracy.dakuten.toFixed(1)}%
                         </strong>
@@ -221,7 +227,7 @@ export function StatsOverview({
                     ) : dakutenLifetimeAcc !== null ? (
                       <>
                         {" "}
-                        · Lifetime Dakuten:{" "}
+                        · {t.lifetimeDakutenLabel}:{" "}
                         <strong className="font-mono text-stone-800 dark:text-stone-200">
                           {dakutenLifetimeAcc.toFixed(1)}%
                         </strong>
@@ -240,13 +246,13 @@ export function StatsOverview({
               onChange={(e) => onToggleUnlockAll(e.target.checked)}
               className="h-4 w-4 rounded accent-emerald-600"
             />
-            Unlock all sets now (override)
+            {t.unlockAllOverride}
           </label>
         </div>
 
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-4 dark:border-stone-800">
           <p className="text-xs text-stone-500 dark:text-stone-400">
-            All progress, streaks, and scores live solely in this browser&apos;s localStorage.
+            {t.localDataNote}
           </p>
 
           {confirmReset ? (
@@ -259,14 +265,14 @@ export function StatsOverview({
                 }}
                 className="rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700"
               >
-                Confirm Reset
+                {t.confirmReset}
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmReset(false)}
                 className="rounded-xl border border-stone-200 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-200"
               >
-                Cancel
+                {t.cancel}
               </button>
             </div>
           ) : (
@@ -276,7 +282,7 @@ export function StatsOverview({
               className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/40"
             >
               <Trash2 className="h-3.5 w-3.5" />
-              Reset local data
+              {t.resetLocalData}
             </button>
           )}
         </div>

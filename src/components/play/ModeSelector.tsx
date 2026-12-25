@@ -12,6 +12,8 @@ import type { KanaSet } from "../../data/kana";
 import type { SentenceTrack } from "../../data/sentences";
 import { VISUAL_GROUPS, type VisualGroupId } from "../../data/visualGroups";
 import { formatSeconds, type GameMode } from "../../engine/session";
+import { useI18n } from "../../i18n/context";
+import { GROUP_NAMES_RU } from "../../i18n/translations";
 import type { BestSetAccuracy } from "../../store/storage";
 import type { RunSummary } from "./ResultsDialog";
 
@@ -125,8 +127,39 @@ export function ModeSelector({
   onClearCustomChars,
   onStart,
 }: ModeSelectorProps) {
+  const { lang, t } = useI18n();
   const dakutenUnlocked = unlockedSets.dakuten || unlockedSets.unlockAllOverride;
   const comboUnlocked = unlockedSets.combo || unlockedSets.unlockAllOverride;
+
+  const modeMeta = (id: GameMode) => {
+    switch (id) {
+      case "sprint":
+        return { label: t.modeSprint, desc: t.modeSprintDesc };
+      case "mastery":
+        return { label: t.modeMastery, desc: t.modeMasteryDesc };
+      case "lookalike":
+        return { label: t.modeLookalike, desc: t.modeLookalikeDesc };
+      case "blitz":
+        return { label: t.modeBlitz, desc: t.modeBlitzDesc };
+      case "daily":
+        return { label: t.modeDaily, desc: t.modeDailyDesc };
+      case "sentences":
+        return { label: t.modeSentences, desc: t.modeSentencesDesc };
+    }
+  };
+
+  const trackMeta = (id: SentenceTrack) => {
+    switch (id) {
+      case "progressive":
+        return { label: t.trackProgressive, desc: t.trackProgressiveDesc };
+      case 1:
+        return { label: t.trackL1, desc: t.trackL1Desc };
+      case 2:
+        return { label: t.trackL2, desc: t.trackL2Desc };
+      case 3:
+        return { label: t.trackL3, desc: t.trackL3Desc };
+    }
+  };
 
   const canStart =
     Boolean(customCharsLabel) ||
@@ -139,10 +172,10 @@ export function ModeSelector({
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-xs dark:border-stone-700 dark:bg-stone-800/70">
           <div className="flex flex-wrap items-center gap-2 text-stone-700 dark:text-stone-300">
             <span className="font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400">
-              Last Run
+              {t.lastRun}
             </span>
-            <span className="capitalize font-medium text-stone-900 dark:text-stone-100">
-              {lastRunSummary.mode} · {lastRunSummary.kanaSet}
+            <span className="font-medium text-stone-900 dark:text-stone-100">
+              {modeMeta(lastRunSummary.mode).label} · {lastRunSummary.kanaSet}
             </span>
             <span
               className={`rounded-full px-2 py-0.5 font-mono font-bold ${
@@ -157,7 +190,7 @@ export function ModeSelector({
             </span>
             <span className="font-mono">
               {lastRunSummary.mode === "blitz"
-                ? `${lastRunSummary.correctCount} hits`
+                ? `${lastRunSummary.correctCount} ${t.hitLabel}`
                 : formatSeconds(lastRunSummary.effectiveTimeMs)}
             </span>
             <span className="font-mono text-stone-500 dark:text-stone-400">
@@ -171,7 +204,7 @@ export function ModeSelector({
               onClick={onViewLastResults}
               className="font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
             >
-              View results
+              {t.viewResults}
             </button>
           )}
         </div>
@@ -180,7 +213,7 @@ export function ModeSelector({
       {customCharsLabel && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
           <span>
-            Custom drill active: <strong>{customCharsLabel}</strong>
+            {t.customDrillActive} <strong>{customCharsLabel}</strong>
           </span>
           {onClearCustomChars && (
             <button
@@ -188,7 +221,7 @@ export function ModeSelector({
               onClick={onClearCustomChars}
               className="font-semibold underline underline-offset-2 hover:text-amber-700 dark:hover:text-amber-100"
             >
-              Switch back to normal modes
+              {t.switchBackModes}
             </button>
           )}
         </div>
@@ -199,6 +232,7 @@ export function ModeSelector({
         {MODES.map((m) => {
           const Icon = m.icon;
           const active = mode === m.id && !customCharsLabel;
+          const info = modeMeta(m.id);
           return (
             <button
               key={m.id}
@@ -222,11 +256,11 @@ export function ModeSelector({
                   }`}
                 />
                 <span className="text-sm font-semibold text-stone-900 dark:text-stone-100">
-                  {m.label}
+                  {info.label}
                 </span>
               </div>
               <p className="mt-1 text-[11px] leading-snug text-stone-600 dark:text-stone-400">
-                {m.desc}
+                {info.desc}
               </p>
             </button>
           );
@@ -238,23 +272,23 @@ export function ModeSelector({
         <div className="space-y-2 border-t border-stone-100 pt-3.5 dark:border-stone-800">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400">
-              Character set:
+              {t.characterSet}
             </span>
             {(
               [
-                { id: "basic", label: "Basic 46", unlocked: true },
-                { id: "katakana", label: "Katakana 46", unlocked: true },
+                { id: "basic", label: t.setBasic, unlocked: true },
+                { id: "katakana", label: t.setKatakana, unlocked: true },
                 {
                   id: "dakuten",
-                  label: "Dakuten 25",
+                  label: t.setDakuten,
                   unlocked: dakutenUnlocked,
-                  hint: "Clear Basic 46 Sprint/Daily ≥90%",
+                  hint: t.hintUnlockDakuten,
                 },
                 {
                   id: "combo",
-                  label: "Combos 33",
+                  label: t.setCombo,
                   unlocked: comboUnlocked,
-                  hint: "Clear Dakuten Sprint/Daily ≥90%",
+                  hint: t.hintUnlockCombo,
                 },
               ] as const
             ).map((s) => (
@@ -279,8 +313,10 @@ export function ModeSelector({
           </div>
 
           {(!dakutenUnlocked || !comboUnlocked) && (() => {
-            const label = !dakutenUnlocked ? "Dakuten 25" : "Combos 33";
-            const requiredLabel = !dakutenUnlocked ? "Basic 46" : "Dakuten 25";
+            const label = !dakutenUnlocked ? t.setDakuten : t.setCombo;
+            const reqText = !dakutenUnlocked
+              ? t.unlockRequirementDakuten
+              : t.unlockRequirementCombo;
             const cur = !dakutenUnlocked
               ? currentAccuracy.basic
               : currentAccuracy.dakuten;
@@ -306,12 +342,12 @@ export function ModeSelector({
             return (
               <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500 dark:text-stone-400">
                 <span>
-                  {label} unlocks at ≥90% on {requiredLabel} in 46 Sprint or Daily Challenge
+                  {label} {reqText}
                 </span>
                 <span
                   className={`inline-flex items-center rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold ${pillClass}`}
                 >
-                  Current: {cur !== null ? `${cur.toFixed(1)}%` : "0%"} / 90%
+                  {t.currentProgressLabel}: {cur !== null ? `${cur.toFixed(1)}%` : "0%"} / 90%
                 </span>
                 <div
                   aria-hidden="true"
@@ -324,7 +360,7 @@ export function ModeSelector({
                 </div>
                 {best !== null && (
                   <span className="font-mono text-[11px] text-stone-600 dark:text-stone-300">
-                    Best Sprint/Daily: {best.toFixed(1)}%
+                    {t.bestSprintDaily}: {best.toFixed(1)}%
                   </span>
                 )}
               </div>
@@ -338,25 +374,25 @@ export function ModeSelector({
         <div className="space-y-2 border-t border-stone-100 pt-3.5 dark:border-stone-800">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400">
-              Sentence level:
+              {t.sentenceLevel}
             </span>
-            {SENTENCE_TRACKS.map((t) => (
+            {SENTENCE_TRACKS.map((tr) => (
               <button
-                key={String(t.id)}
+                key={String(tr.id)}
                 type="button"
-                onClick={() => onChangeSentenceTrack(t.id)}
+                onClick={() => onChangeSentenceTrack(tr.id)}
                 className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                  sentenceTrack === t.id
+                  sentenceTrack === tr.id
                     ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900"
                     : "bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700"
                 }`}
               >
-                {t.label}
+                {trackMeta(tr.id).label}
               </button>
             ))}
           </div>
           <p className="text-xs text-stone-500 dark:text-stone-400">
-            {SENTENCE_TRACKS.find((t) => t.id === sentenceTrack)?.desc} English translation appears in small letters beneath each sentence.
+            {trackMeta(sentenceTrack).desc} {t.sentenceEnglishNote}
           </p>
         </div>
       )}
@@ -365,11 +401,12 @@ export function ModeSelector({
       {!customCharsLabel && mode === "lookalike" && (
         <div className="space-y-2 border-t border-stone-100 pt-3.5 dark:border-stone-800">
           <p className="text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400">
-            Select lookalike groups to drill ({selectedGroupIds.length} selected):
+            {t.selectGroupsPrompt} ({selectedGroupIds.length} {t.selectedUnit}):
           </p>
           <div className="flex flex-wrap gap-2">
             {VISUAL_GROUPS.map((g) => {
               const selected = selectedGroupIds.includes(g.id);
+              const gName = lang === "ru" ? (GROUP_NAMES_RU[g.id] ?? g.name) : g.name;
               return (
                 <button
                   key={g.id}
@@ -384,7 +421,7 @@ export function ModeSelector({
                   <span lang="ja" className={`${fontClass} text-sm font-semibold`}>
                     {g.chars.join("")}
                   </span>
-                  <span className="text-[11px] opacity-80">{g.name}</span>
+                  <span className="text-[11px] opacity-80">{gName}</span>
                 </button>
               );
             })}
@@ -400,7 +437,7 @@ export function ModeSelector({
           className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Play className="h-4 w-4 fill-current" />
-          Start Run
+          {t.startRun}
         </button>
       </div>
     </div>

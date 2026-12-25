@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { AnswerSample } from "../../engine/session";
+import { useI18n } from "../../i18n/context";
 
 interface LatencyBarChartProps {
   samples: readonly AnswerSample[];
@@ -10,6 +11,7 @@ export function LatencyBarChart({
   samples,
   maxBars = 48,
 }: LatencyBarChartProps) {
+  const { t } = useI18n();
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const visible = samples.slice(-maxBars);
 
@@ -31,22 +33,22 @@ export function LatencyBarChart({
       <div className="mb-2 flex items-center justify-between gap-2">
         <div>
           <h3 className="text-xs font-bold uppercase tracking-wide text-stone-700 dark:text-stone-300">
-            Response Time (ms)
+            {t.latencyTitle}
           </h3>
           <p className="text-[11px] text-stone-500 dark:text-stone-400">
             {hovered
-              ? `${hovered.char} (${hovered.romaji}) — ${hovered.ms}ms${hovered.hadMistake ? " · mistake" : ""}`
-              : "Green <0.9s · Amber <1.8s · Red slow/miss"}
+              ? `${hovered.char} (${hovered.romaji}) — ${hovered.ms}ms${hovered.hadMistake ? ` · ${t.missTag}` : ""}`
+              : t.latencyLegend}
           </p>
         </div>
         <span className="font-mono text-xs text-stone-500 dark:text-stone-400">
-          {samples.length} answers
+          {samples.length} {t.answersSuffix}
         </span>
       </div>
 
       {visible.length === 0 ? (
         <div className="flex h-[110px] items-center justify-center rounded-xl bg-stone-50 text-xs text-stone-400 dark:bg-stone-800/40 dark:text-stone-500">
-          Bars appear live as you answer
+          {t.latencyEmpty}
         </div>
       ) : (
         <svg
