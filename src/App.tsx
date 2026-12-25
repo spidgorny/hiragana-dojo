@@ -1,10 +1,655 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  BarChart3,
+  BookOpen,
+  Flame,
+  Play,
+  Trophy,
+  Type,
+} from "lucide-react";
+import {
+  BASIC_KANA,
+  KANA_BY_CHAR,
+  getKanaForSet,
+  type KanaEntry,
+  type KanaSet,
+} from "./data/kana";
+import { VISUAL_GROUP_BY_ID, type VisualGroupId } from "./data/visualGroups";
+import {
+  evaluateNewBadges,
+  evaluateSetUnlocks,
+  getDojoRank,
+} from "./engine/badges";
+import {
+  buildSessionQueue,
+  pickAdaptiveNext,
+  requeueEntry,
+  updateKanaStat,
+} from "./engine/deck";
+import { createSeededRng, getTodayDateKey } from "./engine/seededRandom";
+import {
+  BLITZ_DURATION_MS,
+  computeAccuracyPercent,
+  computeAnswerXp,
+  computeEffectiveTimeMs,
+  computeKpm,
+  computeSlowestKana,
+  type AnswerSample,
+  type GameMode,
+} from "./engine/session";
+import { defaultScoreStore } from "./store/localScoreStore";
+import {
+  loadDojoState,
+  resetDojoState,
+  saveDojoState,
+  updateDailyStreak,
+  type DojoState,
+} from "./store/storage";
+import { SpeedDock } from "./components/charts/SpeedDock";
+import { VisualGroupGrid, type FontStyle } from "./components/learn/VisualGroupGrid";
+import { LeaderboardView } from "./components/meta/LeaderboardView";
+import { StatsOverview } from "./components/meta/StatsOverview";
+import { ModeSelector } from "./components/play/ModeSelector";
+import { ResultsDialog, type RunSummary } from "./components/play/ResultsDialog";
+import { TypingArena } from "./components/play/TypingArena";
+
+type TabId = "learn" | "play" | "stats" | "leaderboard";
+
+function readHashTab(): TabId {
+  if (typeof window === "undefined") return "learn";
+  const hash = window.location.hash.replace(/^#/, "");
+  if (hash === "play" || hash === "stats" || hash === "leaderboard" || hash === "learn") {
+    return hash;
+  }
+  return "learn";
+}
+
 export function App() {
+  const [tab, setTab] = useState<TabId>(readHashTab);
+  const [state, setState] = useState<DojoState>(() => loadDojoState());
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  // Play setup state
+  const [mode, setMode] = useState<GameMode>("sprint");
+  const [kanaSet, setKanaSet] = useState<KanaSet>("basic");
+  const [selectedGroupIds, setSelectedGroupIds] = useState<VisualGroupId[]>([
+    "crossed-loops",
+    "right-leg",
+  ]);
+  const [customChars, setCustomChars] = useState<string[] | null>(null);
+  const [customLabel, setCustomLabel] = useState<string | null>(null);
+
+  // Active run state
+  const [running, setRunning] = useState(false);
+  const [queue, setQueue] = useState<KanaEntry[]>([]);
+  const [activeEntry, setActiveEntry] = useState<KanaEntry | null>(null);
+  const [samples, setSamples] = useState<AnswerSample[]>([]);
+  const [ghostSplits, setGhostSplits] = useState<number[] | undefined>(undefined);
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const [mistakes, setMistakes] = useState(0);
+  const [combo, setCombo] = useState(0);
+  const [summary, setSummary] = useState<RunSummary | null>(null);
+  const [leaderboardToken, setLeaderboardToken] = useState(0);
+
+  const runStartRef = useRef(0);
+  const timerRef = useRef<number | null>(null);
+  const finishingRef = useRef(false);
+  const samplesRef = useRef<AnswerSample[]>([]);
+  const mistakesRef = useRef(0);
+  const runXpRef = useRef(0);
+  const comboRef = useRef(0);
+
+  // Sync tab with URL hash for refresh/back safety on GitHub Pages
+  useEffect(() => {
+    const onHash = () => setTab(readHashTab());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  const navigateTab = useCallback((next: TabId) => {
+    setTab(next);
+    if (typeof window !== "undefined") {
+      window.location.hash = next;
+    }
+  }, []);
+
+  // Persist DojoState to localStorage
+  useEffect(() => {
+    saveDojoState(state);
+  }, [state]);
+
+  const fontClass =
+    state.fontStyle === "handwriting"
+      ? "font-kana-handwriting"
+      : "font-kana-print";
+
+  const activePool = useMemo<readonly KanaEntry[]>(() => {
+    if (customChars && customChars.length > 0) {
+      return customChars
+        .map((c) => KANA_BY_CHAR.get(c))
+        .filter((e): e is KanaEntry => Boolean(e));
+    }
+    if (mode === "lookalike") {
+      const chars = new Set<string>();
+      for (const gid of selectedGroupIds) {
+        const g = VISUAL_GROUP_BY_ID[gid];
+        if (g) g.chars.forEach((c) => chars.add(c));
+      }
+      return Array.from(chars)
+        .map((c) => KANA_BY_CHAR.get(c))
+        .filter((e): e is KanaEntry => Boolean(e));
+    }
+    return getKanaForSet(kanaSet);
+  }, [customChars, mode, selectedGroupIds, kanaSet]);
+
+  const targetCount = mode === "mastery" ? 20 : activePool.length;
+
+  const stopTimer = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
+  const finishRun = useCallback(
+    async (finalElapsedMs: number) => {
+      if (finishingRef.current) return;
+      finishingRef.current = true;
+      stopTimer();
+      setRunning(false);
+      setActiveEntry(null);
+
+      const finalSamples = samplesRef.current;
+      const finalMistakes = mistakesRef.current;
+      const finalXpEarned = runXpRef.current;
+      const correctCount = finalSamples.length;
+      const effectiveTimeMs = computeEffectiveTimeMs(finalElapsedMs, finalMistakes);
+      const accuracy = computeAccuracyPercent(correctCount, finalMistakes);
+      const kpm = computeKpm(correctCount, finalElapsedMs);
+      const todayKey = getTodayDateKey();
+      const prev = stateRef.current;
+
+      const updatedStreak =
+        correctCount > 0 ? updateDailyStreak(prev.streak, todayKey) : prev.streak;
+
+      const unlockCheck = evaluateSetUnlocks(
+        mode,
+        kanaSet,
+        accuracy,
+        prev.unlockedSets,
+      );
+
+      const newBadges = evaluateNewBadges({
+        mode,
+        kanaSet,
+        effectiveTimeMs,
+        mistakes: finalMistakes,
+        correctCount,
+        streakCurrent: updatedStreak.current,
+        kanaStats: prev.kanaStats,
+        unlockedSets: unlockCheck.next,
+        existingBadgeIds: prev.badges,
+      });
+
+      const nextState: DojoState = {
+        ...prev,
+        xp: prev.xp + finalXpEarned,
+        totalRuns: prev.totalRuns + (correctCount > 0 ? 1 : 0),
+        streak: updatedStreak,
+        unlockedSets: unlockCheck.next,
+        badges: [...prev.badges, ...newBadges.map((b) => b.id)],
+      };
+      setState(nextState);
+
+      let isNewPb = false;
+      let previousBestMs: number | undefined;
+
+      // Record scores for standard non-custom runs with at least 1 answer
+      if (correctCount > 0 && !customChars) {
+        const scoreRes = await defaultScoreStore.submitScore({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          nickname: prev.nickname,
+          mode,
+          set: mode === "lookalike" ? "basic" : kanaSet,
+          dateKey: todayKey,
+          createdAt: Date.now(),
+          elapsedMs: Math.round(finalElapsedMs),
+          mistakes: finalMistakes,
+          effectiveTimeMs,
+          correctCount,
+          accuracy,
+          kpm,
+          ghostSplits:
+            mode === "sprint" || mode === "daily"
+              ? finalSamples.map((s) => s.elapsedAtFinishMs)
+              : undefined,
+        });
+        isNewPb = scoreRes.isNewPersonalBest;
+        previousBestMs = scoreRes.previousBest?.effectiveTimeMs;
+        setLeaderboardToken((t) => t + 1);
+      }
+
+      setSummary({
+        mode,
+        elapsedMs: finalElapsedMs,
+        mistakes: finalMistakes,
+        effectiveTimeMs,
+        correctCount,
+        accuracy,
+        kpm,
+        xpEarned: finalXpEarned,
+        isNewPb,
+        previousBestMs,
+        slowest: computeSlowestKana(finalSamples, 5),
+        newBadges,
+        unlockedSetMessage: unlockCheck.message,
+      });
+    },
+    [stopTimer, mode, kanaSet, customChars],
+  );
+
+  // Tick timer while running (also ends Blitz cleanly at 60s)
+  useEffect(() => {
+    if (!running) {
+      stopTimer();
+      return;
+    }
+
+    timerRef.current = window.setInterval(() => {
+      const nowElapsed = Date.now() - runStartRef.current;
+      setElapsedMs(nowElapsed);
+      if (mode === "blitz" && nowElapsed >= BLITZ_DURATION_MS) {
+        void finishRun(BLITZ_DURATION_MS);
+      }
+    }, 50);
+
+    return stopTimer;
+  }, [running, mode, stopTimer, finishRun]);
+
+  const startRun = useCallback(
+    async (opts?: {
+      overrideMode?: GameMode;
+      overridePool?: readonly KanaEntry[];
+    }) => {
+      const runMode = opts?.overrideMode ?? mode;
+      const pool = opts?.overridePool ?? activePool;
+      if (pool.length === 0) return;
+
+      finishingRef.current = false;
+      samplesRef.current = [];
+      mistakesRef.current = 0;
+      runXpRef.current = 0;
+      comboRef.current = 0;
+
+      setSummary(null);
+      setSamples([]);
+      setMistakes(0);
+      setCombo(0);
+      setElapsedMs(0);
+
+      // Load PB ghost splits for Sprint / Daily
+      if ((runMode === "sprint" || runMode === "daily") && !customChars) {
+        const pb = await defaultScoreStore.getPersonalBest(
+          runMode,
+          runMode === "daily" ? { dateKey: getTodayDateKey() } : undefined,
+        );
+        setGhostSplits(pb?.ghostSplits);
+      } else {
+        setGhostSplits(undefined);
+      }
+
+      const rng =
+        runMode === "daily"
+          ? createSeededRng(`hiragana-dojo:${getTodayDateKey()}:${kanaSet}`)
+          : Math.random;
+
+      if (runMode === "mastery" || runMode === "blitz") {
+        setQueue([]);
+        setActiveEntry(pickAdaptiveNext(pool, stateRef.current.kanaStats, undefined, rng));
+      } else {
+        const built = buildSessionQueue(runMode, pool, rng);
+        setActiveEntry(built[0] ?? null);
+        setQueue(built.slice(1));
+      }
+
+      runStartRef.current = Date.now();
+      setRunning(true);
+    },
+    [mode, activePool, customChars, kanaSet],
+  );
+
+  const handleAnswerResult = useCallback(
+    (entry: KanaEntry, ms: number, hadMistake: boolean) => {
+      // Mistake pulse before card advances (ms === 0 sentinel from TypingArena)
+      if (hadMistake && ms === 0) {
+        mistakesRef.current += 1;
+        comboRef.current = 0;
+        setMistakes(mistakesRef.current);
+        setCombo(0);
+        setState((prev) => ({
+          ...prev,
+          kanaStats: {
+            ...prev.kanaStats,
+            [entry.char]: updateKanaStat(prev.kanaStats[entry.char], 2500, true),
+          },
+        }));
+        return;
+      }
+
+      const nowElapsed = Date.now() - runStartRef.current;
+      const sample: AnswerSample = {
+        char: entry.char,
+        romaji: entry.romaji,
+        ms,
+        hadMistake,
+        elapsedAtFinishMs: nowElapsed,
+      };
+      samplesRef.current = [...samplesRef.current, sample];
+      setSamples(samplesRef.current);
+
+      if (!hadMistake) {
+        comboRef.current += 1;
+        setCombo(comboRef.current);
+        const xpGain = computeAnswerXp(ms, comboRef.current, false);
+        runXpRef.current += xpGain;
+      }
+
+      setState((prev) => ({
+        ...prev,
+        kanaStats: {
+          ...prev.kanaStats,
+          [entry.char]: updateKanaStat(prev.kanaStats[entry.char], ms, hadMistake),
+        },
+      }));
+
+      // Advance to next card
+      if (mode === "blitz") {
+        if (nowElapsed >= BLITZ_DURATION_MS) {
+          void finishRun(BLITZ_DURATION_MS);
+          return;
+        }
+        setActiveEntry(
+          pickAdaptiveNext(activePool, stateRef.current.kanaStats, entry.char),
+        );
+        return;
+      }
+
+      if (mode === "mastery") {
+        if (samplesRef.current.length >= targetCount) {
+          void finishRun(nowElapsed);
+          return;
+        }
+        setActiveEntry(
+          pickAdaptiveNext(activePool, stateRef.current.kanaStats, entry.char),
+        );
+        return;
+      }
+
+      // Queue-based modes (sprint, daily, lookalike)
+      let nextQueue = queue;
+      if (hadMistake) {
+        nextQueue = requeueEntry(queue, entry, 3);
+      }
+
+      if (nextQueue.length === 0) {
+        void finishRun(nowElapsed);
+        return;
+      }
+
+      setActiveEntry(nextQueue[0]);
+      setQueue(nextQueue.slice(1));
+    },
+    [mode, activePool, targetCount, queue, finishRun],
+  );
+
+  const handleStop = useCallback(() => {
+    stopTimer();
+    setRunning(false);
+    setActiveEntry(null);
+  }, [stopTimer]);
+
+  const handleChangeFont = (style: FontStyle) => {
+    setState((prev) => ({ ...prev, fontStyle: style }));
+  };
+
+  const handleDrillGroup = (groupId: VisualGroupId) => {
+    const group = VISUAL_GROUP_BY_ID[groupId];
+    setCustomChars(null);
+    setCustomLabel(null);
+    setMode("lookalike");
+    setSelectedGroupIds([groupId]);
+    navigateTab("play");
+    const pool = group.chars
+      .map((c) => KANA_BY_CHAR.get(c))
+      .filter((e): e is KanaEntry => Boolean(e));
+    void startRun({ overrideMode: "lookalike", overridePool: pool });
+  };
+
+  const handleDrillSet = (set: KanaSet) => {
+    setCustomChars(null);
+    setCustomLabel(null);
+    setMode("sprint");
+    setKanaSet(set);
+    navigateTab("play");
+    void startRun({ overrideMode: "sprint", overridePool: getKanaForSet(set) });
+  };
+
+  const handleDrillSlowest = (chars: string[]) => {
+    const pool = chars
+      .map((c) => KANA_BY_CHAR.get(c))
+      .filter((e): e is KanaEntry => Boolean(e));
+    setSummary(null);
+    setCustomChars(chars);
+    setCustomLabel(`Slowest ${chars.length}: ${chars.join(" ")}`);
+    setMode("lookalike");
+    navigateTab("play");
+    void startRun({ overrideMode: "lookalike", overridePool: pool });
+  };
+
+  const handleToggleGroup = (id: VisualGroupId) => {
+    setSelectedGroupIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  };
+
+  const handleResetAll = async () => {
+    await defaultScoreStore.clearScores?.();
+    const fresh = resetDojoState();
+    setState(fresh);
+    setLeaderboardToken((t) => t + 1);
+  };
+
+  const rank = getDojoRank(state.xp);
+  const completedCount =
+    mode === "sprint" || mode === "daily" || mode === "lookalike"
+      ? samples.filter((s) => !s.hadMistake).length
+      : samples.length;
+
   return (
-    <main className="mx-auto max-w-4xl px-4 py-12 text-center">
-      <h1 className="text-3xl font-bold">Hiragana Dojo</h1>
-      <p className="mt-2 text-stone-600 dark:text-stone-400">
-        Visual Hiragana Speed Trainer
-      </p>
-    </main>
+    <div className="min-h-screen bg-stone-50 text-stone-900 dark:bg-stone-950 dark:text-stone-100">
+      {/* Top Navigation */}
+      <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-white/90 backdrop-blur-md dark:border-stone-800 dark:bg-stone-900/90">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <button
+            type="button"
+            onClick={() => navigateTab("learn")}
+            className="flex items-center gap-2.5 text-left"
+          >
+            <span
+              lang="ja"
+              className={`${fontClass} flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-xl font-bold text-white shadow-sm`}
+            >
+              あ
+            </span>
+            <div>
+              <h1 className="text-base font-bold leading-none">Hiragana Dojo</h1>
+              <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
+                Visual lookalikes · speed sprints
+              </p>
+            </div>
+          </button>
+
+          <nav
+            aria-label="Primary navigation"
+            className="flex items-center gap-1 rounded-xl border border-stone-200 bg-stone-100 p-1 dark:border-stone-700 dark:bg-stone-800"
+          >
+            {(
+              [
+                { id: "learn", label: "Learn", icon: BookOpen },
+                { id: "play", label: "Play", icon: Play },
+                { id: "stats", label: "Stats", icon: BarChart3 },
+                { id: "leaderboard", label: "Board", icon: Trophy },
+              ] as const
+            ).map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => navigateTab(item.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    active
+                      ? "bg-white text-emerald-700 shadow-xs dark:bg-stone-900 dark:text-emerald-400"
+                      : "text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Status pills */}
+          <div className="hidden items-center gap-2 sm:flex">
+            <button
+              type="button"
+              onClick={() =>
+                handleChangeFont(
+                  state.fontStyle === "print" ? "handwriting" : "print",
+                )
+              }
+              title="Toggle Print / Handwriting kana font"
+              className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-100 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200"
+            >
+              <Type className="h-3 w-3" />
+              {state.fontStyle === "print" ? "Print" : "Hand"}
+            </button>
+            <span
+              className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${rank.current.colorClass}`}
+            >
+              {rank.current.name} · {state.xp} XP
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2.5 py-1 text-[11px] font-bold text-orange-800 dark:bg-orange-950/60 dark:text-orange-300">
+              <Flame className="h-3 w-3" />
+              {state.streak.current}d
+            </span>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:py-8">
+        {tab === "learn" && (
+          <VisualGroupGrid
+            fontStyle={state.fontStyle}
+            onChangeFontStyle={handleChangeFont}
+            kanaStats={state.kanaStats}
+            unlockedSets={state.unlockedSets}
+            onDrillGroup={handleDrillGroup}
+            onDrillSet={handleDrillSet}
+          />
+        )}
+
+        {tab === "play" && (
+          <div className="space-y-6">
+            {!running && (
+              <ModeSelector
+                mode={mode}
+                onChangeMode={setMode}
+                kanaSet={kanaSet}
+                onChangeSet={setKanaSet}
+                selectedGroupIds={selectedGroupIds}
+                onToggleGroupId={handleToggleGroup}
+                unlockedSets={state.unlockedSets}
+                fontClass={fontClass}
+                customCharsLabel={customLabel}
+                onClearCustomChars={() => {
+                  setCustomChars(null);
+                  setCustomLabel(null);
+                }}
+                onStart={() => void startRun()}
+              />
+            )}
+
+            {running && (
+              <TypingArena
+                mode={mode}
+                activeEntry={activeEntry}
+                fontClass={fontClass}
+                running={running}
+                completedCount={completedCount}
+                targetCount={targetCount}
+                elapsedMs={elapsedMs}
+                mistakes={mistakes}
+                combo={combo}
+                ghostSplits={ghostSplits}
+                onAnswerResult={handleAnswerResult}
+                onRestart={() => void startRun()}
+                onStop={handleStop}
+              />
+            )}
+
+            <SpeedDock
+              samples={samples}
+              heatmapEntries={
+                customChars && activePool.length > 0 ? activePool : BASIC_KANA
+              }
+              kanaStats={state.kanaStats}
+              fontClass={fontClass}
+            />
+          </div>
+        )}
+
+        {tab === "stats" && (
+          <StatsOverview
+            state={state}
+            fontClass={fontClass}
+            onToggleUnlockAll={(enabled) =>
+              setState((prev) => ({
+                ...prev,
+                unlockedSets: { ...prev.unlockedSets, unlockAllOverride: enabled },
+              }))
+            }
+            onResetAll={() => void handleResetAll()}
+          />
+        )}
+
+        {tab === "leaderboard" && (
+          <LeaderboardView
+            scoreStore={defaultScoreStore}
+            nickname={state.nickname}
+            onChangeNickname={(nick) =>
+              setState((prev) => ({ ...prev, nickname: nick }))
+            }
+            refreshToken={leaderboardToken}
+          />
+        )}
+      </main>
+
+      <ResultsDialog
+        summary={summary}
+        fontClass={fontClass}
+        onClose={() => setSummary(null)}
+        onRetry={() => void startRun()}
+        onDrillSlowest={handleDrillSlowest}
+        onViewLeaderboard={() => {
+          setSummary(null);
+          navigateTab("leaderboard");
+        }}
+      />
+    </div>
   );
 }
