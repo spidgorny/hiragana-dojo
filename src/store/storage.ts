@@ -14,6 +14,7 @@ export interface BestSetAccuracy {
   basic: number | null;
   dakuten: number | null;
   combo: number | null;
+  katakana: number | null;
 }
 
 export interface DojoState {
@@ -51,6 +52,7 @@ export function createDefaultState(): DojoState {
       basic: null,
       dakuten: null,
       combo: null,
+      katakana: null,
     },
     badges: [],
     fontStyle: "print",
@@ -104,6 +106,7 @@ export function loadDojoState(
               basic: parseOptionalPercent(parsed.bestAccuracy.basic),
               dakuten: parseOptionalPercent(parsed.bestAccuracy.dakuten),
               combo: parseOptionalPercent(parsed.bestAccuracy.combo),
+              katakana: parseOptionalPercent(parsed.bestAccuracy.katakana),
             }
           : fallback.bestAccuracy,
       badges: Array.isArray(parsed.badges) ? parsed.badges : [],

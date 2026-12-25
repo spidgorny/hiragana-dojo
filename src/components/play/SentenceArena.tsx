@@ -17,6 +17,7 @@ import { GhostProgressBar } from "./GhostProgressBar";
 
 interface SentenceArenaProps {
   sentence: PracticeSentence;
+  completedSentences: readonly PracticeSentence[];
   sentenceIndex: number;
   totalSentences: number;
   wordIndex: number;
@@ -35,6 +36,7 @@ interface SentenceArenaProps {
 
 export function SentenceArena({
   sentence,
+  completedSentences,
   sentenceIndex,
   totalSentences,
   wordIndex,
@@ -53,6 +55,7 @@ export function SentenceArena({
   const inputId = useId();
   const hintId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  const historyRef = useRef<HTMLDivElement>(null);
   const isComposingRef = useRef(false);
   const typedRef = useRef("");
   const wordStartRef = useRef<number>(Date.now());
@@ -82,6 +85,18 @@ export function SentenceArena({
       inputRef.current?.focus();
     }
   }, [sentence.id, wordIndex, running]);
+
+  useEffect(() => {
+    const el = historyRef.current;
+    if (!el || completedSentences.length === 0) return;
+    const reduceMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    el.scrollTo({
+      top: el.scrollHeight,
+      behavior: reduceMotion ? "auto" : "smooth",
+    });
+  }, [completedSentences.length]);
 
   useEffect(() => {
     return () => {
@@ -219,7 +234,7 @@ export function SentenceArena({
 
       <div
         onClick={() => inputRef.current?.focus()}
-        className="relative flex min-h-[300px] cursor-text flex-col items-center justify-center rounded-3xl border border-stone-200 bg-white px-6 py-10 shadow-sm dark:border-stone-800 dark:bg-stone-900"
+        className="relative flex min-h-[300px] cursor-text flex-col items-center justify-center rounded-3xl border border-stone-200 bg-white px-6 pt-14 pb-10 shadow-sm dark:border-stone-800 dark:bg-stone-900"
       >
         {/* Top-left sentence & combo pills */}
         <div className="absolute left-4 top-4 flex flex-wrap items-center gap-2">
@@ -267,13 +282,92 @@ export function SentenceArena({
           </button>
         </div>
 
-        {/* Japanese sentence display */}
-        <div className="mt-6 flex max-w-3xl flex-wrap items-end justify-center gap-x-3 gap-y-4">
-          {sentence.words.map((word, idx) => {
-            const isCompleted = idx < wordIndex;
-            const isCurrent = idx === wordIndex;
+        {/* Scrolled-up completed sentences */}
+        {completedSentences.length > 0 && (
+          <div
+            ref={historyRef}
+            className="mb-5 max-h-40 w-full max-w-3xl space-y-2.5 overflow-y-auto border-b border-stone-100 pb-4 dark:border-stone-800"
+          >
+            {completedSentences.map((item, idx) => {
+              const isLatest = idx === completedSentences.length - 1;
+              return (
+                <div
+                  key={item.id}
+                  className={`flex flex-col items-center text-center ${
+                    isLatest
+                      ? "animate-sentence-scroll-up opacity-95"
+                      : "opacity-55 transition-opacity hover:opacity-90"
+                  }`}
+                >
+                  <p
+                    lang="ja"
+                    className={`${fontClass} text-lg leading-snug font-medium text-emerald-700/90 sm:text-xl dark:text-emerald-400/90`}
+                  >
+                    {item.words.map((w) => w.jp).join(" ")}
+                  </p>
+                  <p className="font-mono text-[11px] leading-tight text-stone-400 dark:text-stone-500">
+                    {item.words.map((w) => w.romaji).join(" ")}
+                  </p>
+                  <p className="mt-0.5 text-xs text-stone-600 dark:text-stone-400">
+                    {item.english}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
-            if (isCompleted) {
+        {/* Active Japanese sentence + English translation */}
+        <div
+          key={sentence.id}
+          className={`animate-sentence-enter flex w-full flex-col items-center ${
+            completedSentences.length === 0 ? "mt-6" : ""
+          }`}
+        >
+          <div className="flex max-w-3xl flex-wrap items-end justify-center gap-x-3 gap-y-4">
+            {sentence.words.map((word, idx) => {
+              const isCompleted = idx < wordIndex;
+              const isCurrent = idx === wordIndex;
+
+              if (isCompleted) {
+                return (
+                  <div
+                    key={`${sentence.id}-${idx}`}
+                    className="flex flex-col items-center px-1"
+                  >
+                    <span
+                      lang="ja"
+                      className={`${fontClass} text-3xl leading-snug font-semibold text-emerald-700 sm:text-4xl dark:text-emerald-400`}
+                    >
+                      {word.jp}
+                    </span>
+                    <span className="mt-0.5 text-[10px] leading-tight text-stone-400 dark:text-stone-500">
+                      {word.romaji} · {word.gloss}
+                    </span>
+                  </div>
+                );
+              }
+
+              if (isCurrent) {
+                return (
+                  <div
+                    key={`${sentence.id}-${idx}-${shakeKey}`}
+                    className={`flex flex-col items-center rounded-2xl border-2 px-3 py-1.5 transition-colors ${
+                      isWrong
+                        ? "border-rose-400 bg-rose-50 dark:border-rose-600 dark:bg-rose-950/40"
+                        : "border-emerald-400 bg-emerald-50/80 dark:border-emerald-600 dark:bg-emerald-950/30"
+                    } ${shakeKey > 0 && flashHint ? "animate-kana-shake" : ""}`}
+                  >
+                    <span
+                      lang="ja"
+                      className={`${fontClass} text-4xl leading-none font-semibold text-stone-900 select-none sm:text-5xl dark:text-stone-100`}
+                    >
+                      {word.jp}
+                    </span>
+                  </div>
+                );
+              }
+
               return (
                 <div
                   key={`${sentence.id}-${idx}`}
@@ -281,57 +375,20 @@ export function SentenceArena({
                 >
                   <span
                     lang="ja"
-                    className={`${fontClass} text-3xl leading-snug font-semibold text-emerald-700 sm:text-4xl dark:text-emerald-400`}
-                  >
-                    {word.jp}
-                  </span>
-                  <span className="mt-0.5 text-[10px] leading-tight text-stone-400 dark:text-stone-500">
-                    {word.romaji} · {word.gloss}
-                  </span>
-                </div>
-              );
-            }
-
-            if (isCurrent) {
-              return (
-                <div
-                  key={`${sentence.id}-${idx}-${shakeKey}`}
-                  className={`flex flex-col items-center rounded-2xl border-2 px-3 py-1.5 transition-colors ${
-                    isWrong
-                      ? "border-rose-400 bg-rose-50 dark:border-rose-600 dark:bg-rose-950/40"
-                      : "border-emerald-400 bg-emerald-50/80 dark:border-emerald-600 dark:bg-emerald-950/30"
-                  } ${shakeKey > 0 && flashHint ? "animate-kana-shake" : ""}`}
-                >
-                  <span
-                    lang="ja"
-                    className={`${fontClass} text-4xl leading-none font-semibold text-stone-900 select-none sm:text-5xl dark:text-stone-100`}
+                    className={`${fontClass} text-3xl leading-snug font-medium text-stone-700/80 select-none sm:text-4xl dark:text-stone-300/80`}
                   >
                     {word.jp}
                   </span>
                 </div>
               );
-            }
+            })}
+          </div>
 
-            return (
-              <div
-                key={`${sentence.id}-${idx}`}
-                className="flex flex-col items-center px-1"
-              >
-                <span
-                  lang="ja"
-                  className={`${fontClass} text-3xl leading-snug font-medium text-stone-700/80 select-none sm:text-4xl dark:text-stone-300/80`}
-                >
-                  {word.jp}
-                </span>
-              </div>
-            );
-          })}
+          {/* English translation in small letters */}
+          <p className="mt-4 text-center text-xs text-stone-500 sm:text-sm dark:text-stone-400">
+            {sentence.english}
+          </p>
         </div>
-
-        {/* English translation in small letters */}
-        <p className="mt-4 text-center text-xs text-stone-500 sm:text-sm dark:text-stone-400">
-          {sentence.english}
-        </p>
 
         {/* Compact inline romaji display with fake blinking cursor */}
         <div className="relative mt-7 flex flex-col items-center">

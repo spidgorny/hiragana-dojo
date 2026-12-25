@@ -243,6 +243,7 @@ export function ModeSelector({
             {(
               [
                 { id: "basic", label: "Basic 46", unlocked: true },
+                { id: "katakana", label: "Katakana 46", unlocked: true },
                 {
                   id: "dakuten",
                   label: "Dakuten 25",

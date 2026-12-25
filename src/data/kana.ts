@@ -1,6 +1,10 @@
+import type { KatakanaGroupId } from "./katakana";
+import { KATAKANA_KANA } from "./katakana";
 import type { VisualGroupId } from "./visualGroups";
 
-export type KanaSet = "basic" | "dakuten" | "combo";
+export { KATAKANA_KANA };
+
+export type KanaSet = "basic" | "dakuten" | "combo" | "katakana";
 
 export interface KanaConfusable {
   char: string;
@@ -13,6 +17,7 @@ export interface KanaEntry {
   aliases: string[];
   set: KanaSet;
   groupId?: VisualGroupId;
+  katakanaGroupId?: KatakanaGroupId;
   mnemonic: string;
   confusables?: KanaConfusable[];
 }
@@ -667,6 +672,7 @@ export const ALL_KANA: readonly KanaEntry[] = [
   ...BASIC_KANA,
   ...DAKUTEN_KANA,
   ...COMBO_KANA,
+  ...KATAKANA_KANA,
 ];
 
 export const KANA_BY_CHAR: ReadonlyMap<string, KanaEntry> = new Map(
@@ -676,5 +682,6 @@ export const KANA_BY_CHAR: ReadonlyMap<string, KanaEntry> = new Map(
 export function getKanaForSet(set: KanaSet): readonly KanaEntry[] {
   if (set === "dakuten") return DAKUTEN_KANA;
   if (set === "combo") return COMBO_KANA;
+  if (set === "katakana") return KATAKANA_KANA;
   return BASIC_KANA;
 }

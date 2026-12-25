@@ -11,10 +11,15 @@ import {
   BASIC_KANA,
   DAKUTEN_KANA,
   KANA_BY_CHAR,
+  KATAKANA_KANA,
   getKanaForSet,
   type KanaEntry,
   type KanaSet,
 } from "./data/kana";
+import {
+  KATAKANA_GROUP_BY_ID,
+  type KatakanaGroupId,
+} from "./data/katakana";
 import {
   buildSentenceDeck,
   type PracticeSentence,
@@ -149,6 +154,7 @@ export function App() {
           basic: null,
           dakuten: null,
           combo: null,
+          katakana: null,
         };
         for (const s of [...sprintScores, ...dailyScores]) {
           const prev = maxBySet[s.set];
@@ -172,10 +178,16 @@ export function App() {
             (prev.bestAccuracy.combo === null || maxBySet.combo > prev.bestAccuracy.combo)
               ? maxBySet.combo
               : prev.bestAccuracy.combo;
+          const nextKatakana =
+            maxBySet.katakana !== null &&
+            (prev.bestAccuracy.katakana === null || maxBySet.katakana > prev.bestAccuracy.katakana)
+              ? maxBySet.katakana
+              : prev.bestAccuracy.katakana;
           if (
             nextBasic === prev.bestAccuracy.basic &&
             nextDakuten === prev.bestAccuracy.dakuten &&
-            nextCombo === prev.bestAccuracy.combo
+            nextCombo === prev.bestAccuracy.combo &&
+            nextKatakana === prev.bestAccuracy.katakana
           ) {
             return prev;
           }
@@ -185,6 +197,7 @@ export function App() {
               basic: nextBasic,
               dakuten: nextDakuten,
               combo: nextCombo,
+              katakana: nextKatakana,
             },
           };
         });
@@ -610,6 +623,20 @@ export function App() {
     void startRun({ overrideMode: "lookalike", overridePool: pool });
   };
 
+  const handleDrillKatakanaGroup = (groupId: KatakanaGroupId) => {
+    const group = KATAKANA_GROUP_BY_ID[groupId];
+    const chars = [...group.chars];
+    setSummary(null);
+    setCustomChars(chars);
+    setCustomLabel(`Katakana: ${group.name}`);
+    setMode("lookalike");
+    navigateTab("play");
+    const pool = chars
+      .map((c) => KANA_BY_CHAR.get(c))
+      .filter((e): e is KanaEntry => Boolean(e));
+    void startRun({ overrideMode: "lookalike", overridePool: pool });
+  };
+
   const handleDrillSet = (set: KanaSet) => {
     setCustomChars(null);
     setCustomLabel(null);
@@ -778,6 +805,7 @@ export function App() {
             bestAccuracy={state.bestAccuracy}
             currentAccuracy={currentSetAccuracy}
             onDrillGroup={handleDrillGroup}
+            onDrillKatakanaGroup={handleDrillKatakanaGroup}
             onDrillSet={handleDrillSet}
           />
         )}
@@ -812,6 +840,7 @@ export function App() {
             {running && mode === "sentences" && sentenceDeck[sentenceIndex] && (
               <SentenceArena
                 sentence={sentenceDeck[sentenceIndex]}
+                completedSentences={sentenceDeck.slice(0, sentenceIndex)}
                 sentenceIndex={sentenceIndex}
                 totalSentences={sentenceDeck.length}
                 wordIndex={wordIndex}
@@ -854,7 +883,11 @@ export function App() {
             <SpeedDock
               samples={samples}
               heatmapEntries={
-                customChars && activePool.length > 0 ? activePool : BASIC_KANA
+                customChars && activePool.length > 0
+                  ? activePool
+                  : kanaSet === "katakana"
+                    ? KATAKANA_KANA
+                    : BASIC_KANA
               }
               kanaStats={state.kanaStats}
               fontClass={fontClass}

@@ -56,7 +56,7 @@ export function KanaFlipCard({
       aria-label={
         flipped
           ? `${entry.char} (${entry.romaji}). ${entry.mnemonic}. Press to hide hint.`
-          : `Hiragana ${entry.char}. Press to reveal romaji and mnemonic.`
+          : `${entry.set === "katakana" ? "Katakana" : "Hiragana"} ${entry.char}. Press to reveal romaji and mnemonic.`
       }
       className={`kana-card-transition group relative flex min-h-[156px] w-full flex-col rounded-2xl border p-4 text-left shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
         flipped

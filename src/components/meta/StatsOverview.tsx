@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { Flame, Lock, ShieldCheck, Trash2, Unlock } from "lucide-react";
-import { BASIC_KANA, COMBO_KANA, DAKUTEN_KANA } from "../../data/kana";
+import {
+  BASIC_KANA,
+  COMBO_KANA,
+  DAKUTEN_KANA,
+  KATAKANA_KANA,
+} from "../../data/kana";
 import { getDojoRank } from "../../engine/badges";
 import { computeSetAccuracyPercent } from "../../engine/session";
 import type { DojoState } from "../../store/storage";
@@ -120,6 +125,12 @@ export function StatsOverview({
       {/* Mastery Heatmaps */}
       <MasteryHeatmap
         entries={BASIC_KANA}
+        kanaStats={state.kanaStats}
+        fontClass={fontClass}
+      />
+
+      <MasteryHeatmap
+        entries={KATAKANA_KANA}
         kanaStats={state.kanaStats}
         fontClass={fontClass}
       />

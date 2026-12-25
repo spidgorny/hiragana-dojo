@@ -183,6 +183,7 @@ describe("LocalScoreStore leaderboard and PB ghost retrieval", () => {
       basic: null,
       dakuten: null,
       combo: null,
+      katakana: null,
     });
 
     storage.setItem(
@@ -196,6 +197,7 @@ describe("LocalScoreStore leaderboard and PB ghost retrieval", () => {
       basic: 84.6,
       dakuten: 100,
       combo: null,
+      katakana: null,
     });
   });
 });
