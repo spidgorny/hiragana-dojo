@@ -25,6 +25,8 @@ interface VisualGroupGridProps {
   unlockedSets: { dakuten: boolean; combo: boolean; unlockAllOverride: boolean };
   bestAccuracy: BestSetAccuracy;
   currentAccuracy: { basic: number | null; dakuten: number | null };
+  activeSet?: KanaSet;
+  onChangeActiveSet?: (set: KanaSet) => void;
   onDrillGroup: (groupId: VisualGroupId) => void;
   onDrillKatakanaGroup: (groupId: KatakanaGroupId) => void;
   onDrillSet: (set: KanaSet) => void;
@@ -37,12 +39,19 @@ export function VisualGroupGrid({
   unlockedSets,
   bestAccuracy,
   currentAccuracy,
+  activeSet: activeSetProp,
+  onChangeActiveSet,
   onDrillGroup,
   onDrillKatakanaGroup,
   onDrillSet,
 }: VisualGroupGridProps) {
   const { lang, t } = useI18n();
-  const [activeSet, setActiveSet] = useState<KanaSet>("basic");
+  const [internalSet, setInternalSet] = useState<KanaSet>("basic");
+  const activeSet = activeSetProp ?? internalSet;
+  const setActiveSet = (next: KanaSet) => {
+    if (onChangeActiveSet) onChangeActiveSet(next);
+    else setInternalSet(next);
+  };
   const [search, setSearch] = useState("");
   const [flippedChars, setFlippedChars] = useState<Set<string>>(() => new Set());
   const groupName = (id: string, fallback: string) =>
@@ -235,7 +244,8 @@ export function VisualGroupGrid({
             return (
               <section
                 key={group.id}
-                className="rounded-2xl border border-stone-200 bg-stone-100/60 p-4 sm:p-5 dark:border-stone-800 dark:bg-stone-900/50"
+                id={group.id}
+                className="scroll-mt-24 rounded-2xl border border-stone-200 bg-stone-100/60 p-4 sm:p-5 dark:border-stone-800 dark:bg-stone-900/50"
               >
                 <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                   <div>
@@ -311,7 +321,8 @@ export function VisualGroupGrid({
             return (
               <section
                 key={group.id}
-                className="rounded-2xl border border-stone-200 bg-stone-100/60 p-4 sm:p-5 dark:border-stone-800 dark:bg-stone-900/50"
+                id={group.id}
+                className="scroll-mt-24 rounded-2xl border border-stone-200 bg-stone-100/60 p-4 sm:p-5 dark:border-stone-800 dark:bg-stone-900/50"
               >
                 <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                   <div>

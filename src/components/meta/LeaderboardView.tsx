@@ -19,6 +19,8 @@ interface LeaderboardViewProps {
   nickname: string;
   onChangeNickname: (nickname: string) => void;
   refreshToken: number;
+  activeMode?: GameMode;
+  onChangeActiveMode?: (mode: GameMode) => void;
 }
 
 export function LeaderboardView({
@@ -26,9 +28,16 @@ export function LeaderboardView({
   nickname,
   onChangeNickname,
   refreshToken,
+  activeMode: activeModeProp,
+  onChangeActiveMode,
 }: LeaderboardViewProps) {
   const { t } = useI18n();
-  const [mode, setMode] = useState<GameMode>("sprint");
+  const [internalMode, setInternalMode] = useState<GameMode>("sprint");
+  const mode = activeModeProp ?? internalMode;
+  const setMode = (next: GameMode) => {
+    if (onChangeActiveMode) onChangeActiveMode(next);
+    else setInternalMode(next);
+  };
   const [onlyToday, setOnlyToday] = useState(false);
   const [scores, setScores] = useState<ScoreEntry[]>([]);
   const [loading, setLoading] = useState(true);

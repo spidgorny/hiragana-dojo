@@ -40,6 +40,12 @@ import {
   requeueEntry,
   updateKanaStat,
 } from "./engine/deck";
+import {
+  formatHashRoute,
+  parseHashRoute,
+  type HashRoute,
+  type TabId,
+} from "./engine/hashRoute";
 import { createSeededRng, getTodayDateKey } from "./engine/seededRandom";
 import {
   BLITZ_DURATION_MS,
@@ -77,33 +83,67 @@ import { ResultsDialog, type RunSummary } from "./components/play/ResultsDialog"
 import { SentenceArena } from "./components/play/SentenceArena";
 import { TypingArena } from "./components/play/TypingArena";
 
-type TabId = "learn" | "play" | "stats" | "leaderboard";
-
-function readHashTab(): TabId {
-  if (typeof window === "undefined") return "learn";
-  const hash = window.location.hash.replace(/^#/, "");
-  if (hash === "play" || hash === "stats" || hash === "leaderboard" || hash === "learn") {
-    return hash;
+function resolvePlaySet(
+  requested: KanaSet,
+  unlockedSets: DojoState["unlockedSets"],
+): KanaSet {
+  if (
+    requested === "dakuten" &&
+    !unlockedSets.dakuten &&
+    !unlockedSets.unlockAllOverride
+  ) {
+    return "basic";
   }
-  return "learn";
+  if (
+    requested === "combo" &&
+    !unlockedSets.combo &&
+    !unlockedSets.unlockAllOverride
+  ) {
+    return "basic";
+  }
+  return requested;
 }
 
 export function App() {
-  const [tab, setTab] = useState<TabId>(readHashTab);
-  const [state, setState] = useState<DojoState>(() => loadDojoState());
+  const initialRouteRef = useRef<HashRoute | null>(null);
+  if (initialRouteRef.current === null) {
+    initialRouteRef.current =
+      typeof window !== "undefined"
+        ? parseHashRoute(window.location.hash)
+        : { tab: "learn" };
+  }
+  const initialRoute = initialRouteRef.current;
+
+  const [state, setState] = useState<DojoState>(() => {
+    const loaded = loadDojoState();
+    return initialRoute.lang ? { ...loaded, language: initialRoute.lang } : loaded;
+  });
   const stateRef = useRef(state);
   stateRef.current = state;
 
+  const [tab, setTab] = useState<TabId>(initialRoute.tab);
+  const [learnSet, setLearnSet] = useState<KanaSet>(initialRoute.learnSet ?? "basic");
+  const [pendingScrollGroupId, setPendingScrollGroupId] = useState<string | null>(
+    initialRoute.learnGroupId ?? null,
+  );
+  const [leaderboardMode, setLeaderboardMode] = useState<GameMode>(
+    initialRoute.leaderboardMode ?? "sprint",
+  );
+
   // Play setup state
-  const [mode, setMode] = useState<GameMode>("sprint");
-  const [kanaSet, setKanaSet] = useState<KanaSet>("basic");
+  const [mode, setMode] = useState<GameMode>(initialRoute.playMode ?? "sprint");
+  const [kanaSet, setKanaSet] = useState<KanaSet>(() =>
+    resolvePlaySet(initialRoute.playSet ?? "basic", state.unlockedSets),
+  );
   const [selectedGroupIds, setSelectedGroupIds] = useState<VisualGroupId[]>([
     "crossed-loops",
     "right-leg",
   ]);
   const [customChars, setCustomChars] = useState<string[] | null>(null);
   const [customLabel, setCustomLabel] = useState<string | null>(null);
-  const [sentenceTrack, setSentenceTrack] = useState<SentenceTrack>("progressive");
+  const [sentenceTrack, setSentenceTrack] = useState<SentenceTrack>(
+    initialRoute.sentenceTrack ?? "progressive",
+  );
 
   // Active run state
   const [running, setRunning] = useState(false);
@@ -132,19 +172,75 @@ export function App() {
   const sentenceIndexRef = useRef(0);
   const wordIndexRef = useRef(0);
 
-  // Sync tab with URL hash for refresh/back safety on GitHub Pages
-  useEffect(() => {
-    const onHash = () => setTab(readHashTab());
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
-  }, []);
+  const learnSetRef = useRef(learnSet);
+  learnSetRef.current = learnSet;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const kanaSetRef = useRef(kanaSet);
+  kanaSetRef.current = kanaSet;
+  const sentenceTrackRef = useRef(sentenceTrack);
+  sentenceTrackRef.current = sentenceTrack;
+  const leaderboardModeRef = useRef(leaderboardMode);
+  leaderboardModeRef.current = leaderboardMode;
+  const runningRef = useRef(running);
+  runningRef.current = running;
 
-  const navigateTab = useCallback((next: TabId) => {
-    setTab(next);
-    if (typeof window !== "undefined") {
-      window.location.hash = next;
-    }
-  }, []);
+  const syncUrlHash = useCallback(
+    (route: HashRoute, historyMode: "push" | "replace") => {
+      if (typeof window === "undefined") return;
+      const nextHash = formatHashRoute(route);
+      if (window.location.hash === nextHash) return;
+      if (historyMode === "push") {
+        window.history.pushState(null, "", nextHash);
+      } else {
+        window.history.replaceState(null, "", nextHash);
+      }
+    },
+    [],
+  );
+
+  const navigateTab = useCallback(
+    (
+      next: TabId,
+      overrides?: {
+        learnSet?: KanaSet;
+        learnGroupId?: string;
+        playMode?: GameMode;
+        playSet?: KanaSet;
+        sentenceTrack?: SentenceTrack;
+        leaderboardMode?: GameMode;
+      },
+    ) => {
+      setTab(next);
+      syncUrlHash(
+        {
+          tab: next,
+          learnSet: overrides?.learnSet ?? learnSetRef.current,
+          learnGroupId: overrides?.learnGroupId,
+          playMode: overrides?.playMode ?? modeRef.current,
+          playSet: overrides?.playSet ?? kanaSetRef.current,
+          sentenceTrack: overrides?.sentenceTrack ?? sentenceTrackRef.current,
+          leaderboardMode: overrides?.leaderboardMode ?? leaderboardModeRef.current,
+        },
+        "push",
+      );
+    },
+    [syncUrlHash],
+  );
+
+  // Scroll to a deep-linked visual group after switching to the Learn tab
+  useEffect(() => {
+    if (tab !== "learn" || !pendingScrollGroupId) return;
+    const targetId = pendingScrollGroupId;
+    const rafId = window.requestAnimationFrame(() => {
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      setPendingScrollGroupId(null);
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [tab, learnSet, pendingScrollGroupId]);
 
   // Persist DojoState to localStorage
   useEffect(() => {
@@ -624,6 +720,76 @@ export function App() {
     setWordIndex(0);
   }, [stopTimer]);
 
+  // React to browser hash edits and back/forward navigation
+  useEffect(() => {
+    const onHashChange = () => {
+      const route = parseHashRoute(window.location.hash);
+      setTab(route.tab);
+
+      if (route.learnSet) {
+        setLearnSet(route.learnSet);
+      }
+      if (route.learnGroupId) {
+        setPendingScrollGroupId(route.learnGroupId);
+      }
+
+      const nextPlayMode = route.playMode;
+      const nextPlaySet = route.playSet
+        ? resolvePlaySet(route.playSet, stateRef.current.unlockedSets)
+        : undefined;
+      const nextSentenceTrack = route.sentenceTrack;
+
+      if (nextPlayMode) {
+        setMode(nextPlayMode);
+      }
+      if (nextPlaySet) {
+        setKanaSet(nextPlaySet);
+      }
+      if (nextSentenceTrack !== undefined) {
+        setSentenceTrack(nextSentenceTrack);
+      }
+      if (route.leaderboardMode) {
+        setLeaderboardMode(route.leaderboardMode);
+      }
+      if (route.lang) {
+        setState((prev) =>
+          prev.language === route.lang ? prev : { ...prev, language: route.lang },
+        );
+      }
+
+      const playModeChanged =
+        nextPlayMode !== undefined && nextPlayMode !== modeRef.current;
+      const playSetChanged =
+        nextPlaySet !== undefined && nextPlaySet !== kanaSetRef.current;
+      const sentenceTrackChanged =
+        nextSentenceTrack !== undefined &&
+        nextSentenceTrack !== sentenceTrackRef.current;
+
+      if (playModeChanged || playSetChanged) {
+        setCustomChars(null);
+        setCustomLabel(null);
+      }
+
+      if (
+        runningRef.current &&
+        (route.tab !== "play" ||
+          playModeChanged ||
+          playSetChanged ||
+          sentenceTrackChanged)
+      ) {
+        handleStop();
+        setSummary(null);
+      }
+    };
+
+    window.addEventListener("hashchange", onHashChange);
+    window.addEventListener("popstate", onHashChange);
+    return () => {
+      window.removeEventListener("hashchange", onHashChange);
+      window.removeEventListener("popstate", onHashChange);
+    };
+  }, [handleStop]);
+
   const handleChangeFont = (style: FontStyle) => {
     setState((prev) => ({ ...prev, fontStyle: style }));
   };
@@ -634,7 +800,7 @@ export function App() {
     setCustomLabel(null);
     setMode("lookalike");
     setSelectedGroupIds([groupId]);
-    navigateTab("play");
+    navigateTab("play", { playMode: "lookalike" });
     const pool = group.chars
       .map((c) => KANA_BY_CHAR.get(c))
       .filter((e): e is KanaEntry => Boolean(e));
@@ -648,7 +814,7 @@ export function App() {
     setCustomChars(chars);
     setCustomLabel(`Katakana: ${group.name}`);
     setMode("lookalike");
-    navigateTab("play");
+    navigateTab("play", { playMode: "lookalike" });
     const pool = chars
       .map((c) => KANA_BY_CHAR.get(c))
       .filter((e): e is KanaEntry => Boolean(e));
@@ -660,7 +826,7 @@ export function App() {
     setCustomLabel(null);
     setMode("sprint");
     setKanaSet(set);
-    navigateTab("play");
+    navigateTab("play", { playMode: "sprint", playSet: set });
     void startRun({ overrideMode: "sprint", overridePool: getKanaForSet(set) });
   };
 
@@ -672,7 +838,7 @@ export function App() {
     setCustomChars(chars);
     setCustomLabel(`Slowest ${chars.length}: ${chars.join(" ")}`);
     setMode("lookalike");
-    navigateTab("play");
+    navigateTab("play", { playMode: "lookalike" });
     void startRun({ overrideMode: "lookalike", overridePool: pool });
   };
 
@@ -682,7 +848,10 @@ export function App() {
     setCustomLabel(null);
     setMode("sentences");
     setSentenceTrack("progressive");
-    navigateTab("play");
+    navigateTab("play", {
+      playMode: "sentences",
+      sentenceTrack: "progressive",
+    });
     void startRun({
       overrideMode: "sentences",
       overrideSentenceTrack: "progressive",
@@ -850,6 +1019,11 @@ export function App() {
             unlockedSets={state.unlockedSets}
             bestAccuracy={state.bestAccuracy}
             currentAccuracy={currentSetAccuracy}
+            activeSet={learnSet}
+            onChangeActiveSet={(next) => {
+              setLearnSet(next);
+              syncUrlHash({ tab: "learn", learnSet: next }, "replace");
+            }}
             onDrillGroup={handleDrillGroup}
             onDrillKatakanaGroup={handleDrillKatakanaGroup}
             onDrillSet={handleDrillSet}
@@ -861,13 +1035,46 @@ export function App() {
             {!running && (
               <ModeSelector
                 mode={mode}
-                onChangeMode={setMode}
+                onChangeMode={(next) => {
+                  setMode(next);
+                  syncUrlHash(
+                    {
+                      tab: "play",
+                      playMode: next,
+                      playSet: kanaSet,
+                      sentenceTrack,
+                    },
+                    "replace",
+                  );
+                }}
                 kanaSet={kanaSet}
-                onChangeSet={setKanaSet}
+                onChangeSet={(next) => {
+                  setKanaSet(next);
+                  syncUrlHash(
+                    {
+                      tab: "play",
+                      playMode: mode,
+                      playSet: next,
+                      sentenceTrack,
+                    },
+                    "replace",
+                  );
+                }}
                 selectedGroupIds={selectedGroupIds}
                 onToggleGroupId={handleToggleGroup}
                 sentenceTrack={sentenceTrack}
-                onChangeSentenceTrack={setSentenceTrack}
+                onChangeSentenceTrack={(next) => {
+                  setSentenceTrack(next);
+                  syncUrlHash(
+                    {
+                      tab: "play",
+                      playMode: mode,
+                      playSet: kanaSet,
+                      sentenceTrack: next,
+                    },
+                    "replace",
+                  );
+                }}
                 unlockedSets={state.unlockedSets}
                 bestAccuracy={state.bestAccuracy}
                 currentAccuracy={currentSetAccuracy}
@@ -965,6 +1172,11 @@ export function App() {
               setState((prev) => ({ ...prev, nickname: nick }))
             }
             refreshToken={leaderboardToken}
+            activeMode={leaderboardMode}
+            onChangeActiveMode={(next) => {
+              setLeaderboardMode(next);
+              syncUrlHash({ tab: "leaderboard", leaderboardMode: next }, "replace");
+            }}
           />
         )}
       </main>
