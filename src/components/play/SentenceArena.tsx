@@ -19,7 +19,7 @@ import { GhostProgressBar } from "./GhostProgressBar";
 
 interface SentenceArenaProps {
   sentence: PracticeSentence;
-  completedSentences: readonly PracticeSentence[];
+  previousSentence: PracticeSentence | null;
   sentenceIndex: number;
   totalSentences: number;
   wordIndex: number;
@@ -38,7 +38,7 @@ interface SentenceArenaProps {
 
 export function SentenceArena({
   sentence,
-  completedSentences,
+  previousSentence,
   sentenceIndex,
   totalSentences,
   wordIndex,
@@ -62,7 +62,6 @@ export function SentenceArena({
       : item.english;
   const hintId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  const historyRef = useRef<HTMLDivElement>(null);
   const isComposingRef = useRef(false);
   const typedRef = useRef("");
   const wordStartRef = useRef<number>(Date.now());
@@ -92,18 +91,6 @@ export function SentenceArena({
       inputRef.current?.focus();
     }
   }, [sentence.id, wordIndex, running]);
-
-  useEffect(() => {
-    const el = historyRef.current;
-    if (!el || completedSentences.length === 0) return;
-    const reduceMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    el.scrollTo({
-      top: el.scrollHeight,
-      behavior: reduceMotion ? "auto" : "smooth",
-    });
-  }, [completedSentences.length]);
 
   useEffect(() => {
     return () => {
@@ -289,38 +276,26 @@ export function SentenceArena({
           </button>
         </div>
 
-        {/* Scrolled-up completed sentences */}
-        {completedSentences.length > 0 && (
-          <div
-            ref={historyRef}
-            className="mb-5 max-h-40 w-full max-w-3xl space-y-2.5 overflow-y-auto border-b border-stone-100 pb-4 dark:border-stone-800"
-          >
-            {completedSentences.map((item, idx) => {
-              const isLatest = idx === completedSentences.length - 1;
-              return (
-                <div
-                  key={item.id}
-                  className={`flex flex-col items-center text-center ${
-                    isLatest
-                      ? "animate-sentence-scroll-up opacity-95"
-                      : "opacity-55 transition-opacity hover:opacity-90"
-                  }`}
-                >
-                  <p
-                    lang="ja"
-                    className={`${fontClass} text-lg leading-snug font-medium text-emerald-700/90 sm:text-xl dark:text-emerald-400/90`}
-                  >
-                    {item.words.map((w) => w.jp).join(" ")}
-                  </p>
-                  <p className="font-mono text-[11px] leading-tight text-stone-400 dark:text-stone-500">
-                    {item.words.map((w) => w.romaji).join(" ")}
-                  </p>
-                  <p className="mt-0.5 text-xs text-stone-600 dark:text-stone-400">
-                    {getSentenceTranslation(item)}
-                  </p>
-                </div>
-              );
-            })}
+        {/* Single previous completed sentence */}
+        {previousSentence && (
+          <div className="mb-5 w-full max-w-3xl border-b border-stone-100 pb-4 dark:border-stone-800">
+            <div
+              key={previousSentence.id}
+              className="animate-sentence-scroll-up flex flex-col items-center text-center opacity-90"
+            >
+              <p
+                lang="ja"
+                className={`${fontClass} text-lg leading-snug font-medium text-emerald-700/90 sm:text-xl dark:text-emerald-400/90`}
+              >
+                {previousSentence.words.map((w) => w.jp).join(" ")}
+              </p>
+              <p className="font-mono text-[11px] leading-tight text-stone-400 dark:text-stone-500">
+                {previousSentence.words.map((w) => w.romaji).join(" ")}
+              </p>
+              <p className="mt-0.5 text-xs text-stone-600 dark:text-stone-400">
+                {getSentenceTranslation(previousSentence)}
+              </p>
+            </div>
           </div>
         )}
 
@@ -328,7 +303,7 @@ export function SentenceArena({
         <div
           key={sentence.id}
           className={`animate-sentence-enter flex w-full flex-col items-center ${
-            completedSentences.length === 0 ? "mt-6" : ""
+            !previousSentence ? "mt-6" : ""
           }`}
         >
           <div className="flex max-w-3xl flex-wrap items-end justify-center gap-x-3 gap-y-4">

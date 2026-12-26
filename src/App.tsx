@@ -886,7 +886,9 @@ export function App() {
             {running && mode === "sentences" && sentenceDeck[sentenceIndex] && (
               <SentenceArena
                 sentence={sentenceDeck[sentenceIndex]}
-                completedSentences={sentenceDeck.slice(0, sentenceIndex)}
+                previousSentence={
+                  sentenceIndex > 0 ? (sentenceDeck[sentenceIndex - 1] ?? null) : null
+                }
                 sentenceIndex={sentenceIndex}
                 totalSentences={sentenceDeck.length}
                 wordIndex={wordIndex}
