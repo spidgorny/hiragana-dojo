@@ -128,4 +128,29 @@ describe("sentence dataset and romaji matcher", () => {
     expect(deck[2].words.length).toBeLessThanOrEqual(deck[3].words.length);
     expect(deck[4].words.length).toBeLessThanOrEqual(deck[5].words.length);
   });
+
+  it("validates EN → Romaji typing word by word and ignores spaces between words", () => {
+    const ticket = SENTENCES.find((s) => s.id === "l2-ticket")!;
+    const inputs = ["eiga", "no", "chiketto", "wo", "kaitai", "desu"];
+
+    for (let i = 0; i < ticket.words.length; i += 1) {
+      const word = ticket.words[i];
+      // Leading/trailing space is ignored without recording a mistake
+      const spaceOnly = stepWordRomajiInput("", " ", word);
+      expect(spaceOnly.changed).toBe(false);
+      expect(spaceOnly.shouldRecordMistake).toBe(false);
+
+      // Typing a wrong letter records a single mistake until corrected
+      const wrong = stepWordRomajiInput("", "z", word);
+      expect(wrong.matchState).toBe("wrong");
+      expect(wrong.shouldRecordMistake).toBe(true);
+      const stillWrong = stepWordRomajiInput("z", "zx", word);
+      expect(stillWrong.shouldRecordMistake).toBe(false);
+
+      // Clearing and typing the expected romaji (including particle alias) completes the word
+      const exact = stepWordRomajiInput("", inputs[i], word);
+      expect(exact.matchState).toBe("exact");
+      expect(exact.shouldRecordMistake).toBe(false);
+    }
+  });
 });

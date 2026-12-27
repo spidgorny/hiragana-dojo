@@ -1,9 +1,10 @@
 import type { KanaSet } from "../data/kana";
 import { KATAKANA_GROUP_BY_ID } from "../data/katakana";
 import type { SentenceTrack } from "../data/sentences";
+import type { WordDirection } from "../data/words";
 import { VISUAL_GROUP_BY_ID } from "../data/visualGroups";
 import type { Language } from "../i18n/translations";
-import type { GameMode } from "./session";
+import { isWordBasedMode, type GameMode } from "./session";
 
 export type TabId = "learn" | "play" | "stats" | "leaderboard";
 
@@ -14,6 +15,7 @@ export interface HashRoute {
   playMode?: GameMode;
   playSet?: KanaSet;
   sentenceTrack?: SentenceTrack;
+  wordDirection?: WordDirection;
   leaderboardMode?: GameMode;
   lang?: Language;
 }
@@ -59,9 +61,35 @@ function parseGameMode(value: string | null | undefined): GameMode | undefined {
       return "blitz";
     case "daily":
       return "daily";
+    case "words":
+    case "word":
+    case "vocab":
+      return "words";
     case "sentences":
     case "sentence":
       return "sentences";
+    case "translate":
+    case "recall":
+    case "en-romaji":
+      return "translate";
+    default:
+      return undefined;
+  }
+}
+
+function parseWordDirection(
+  value: string | null | undefined,
+): WordDirection | undefined {
+  if (!value) return undefined;
+  switch (value.trim().toLowerCase()) {
+    case "en":
+    case "en-to-romaji":
+    case "english":
+      return "en-to-romaji";
+    case "jp":
+    case "kana":
+    case "jp-to-romaji":
+      return "jp-to-romaji";
     default:
       return undefined;
   }
@@ -172,13 +200,22 @@ export function parseHashRoute(rawHash: string): HashRoute {
       if (mode) {
         route.playMode = mode;
         if (seg2) {
-          if (mode === "sentences") {
+          if (isWordBasedMode(mode)) {
             const track = parseSentenceTrack(seg2);
-            if (track !== undefined) route.sentenceTrack = track;
+            if (track !== undefined) {
+              route.sentenceTrack = track;
+            } else if (mode === "words") {
+              const dir = parseWordDirection(seg2);
+              if (dir) route.wordDirection = dir;
+            }
           } else {
             const set = parseKanaSet(seg2);
             if (set) route.playSet = set;
           }
+        }
+        if (mode === "words" && segments[3]) {
+          const dir = parseWordDirection(segments[3]);
+          if (dir) route.wordDirection = dir;
         }
       } else {
         const set = parseKanaSet(seg1);
@@ -193,6 +230,8 @@ export function parseHashRoute(rawHash: string): HashRoute {
       parseSentenceTrack(params.get("track")) ??
       parseSentenceTrack(params.get("level"));
     if (queryTrack !== undefined) route.sentenceTrack = queryTrack;
+    const queryDir = parseWordDirection(params.get("dir"));
+    if (queryDir) route.wordDirection = queryDir;
     return withLang(route);
   }
 
@@ -214,13 +253,22 @@ export function parseHashRoute(rawHash: string): HashRoute {
   if (shorthandMode) {
     const route: HashRoute = { tab: "play", playMode: shorthandMode };
     if (seg1) {
-      if (shorthandMode === "sentences") {
+      if (isWordBasedMode(shorthandMode)) {
         const track = parseSentenceTrack(seg1);
-        if (track !== undefined) route.sentenceTrack = track;
+        if (track !== undefined) {
+          route.sentenceTrack = track;
+        } else if (shorthandMode === "words") {
+          const dir = parseWordDirection(seg1);
+          if (dir) route.wordDirection = dir;
+        }
       } else {
         const set = parseKanaSet(seg1);
         if (set) route.playSet = set;
       }
+    }
+    if (shorthandMode === "words" && seg2) {
+      const dir = parseWordDirection(seg2);
+      if (dir) route.wordDirection = dir;
     }
     const querySet = parseKanaSet(params.get("set"));
     if (querySet) route.playSet = querySet;
@@ -228,6 +276,8 @@ export function parseHashRoute(rawHash: string): HashRoute {
       parseSentenceTrack(params.get("track")) ??
       parseSentenceTrack(params.get("level"));
     if (queryTrack !== undefined) route.sentenceTrack = queryTrack;
+    const queryDir = parseWordDirection(params.get("dir"));
+    if (queryDir) route.wordDirection = queryDir;
     return withLang(route);
   }
 
@@ -259,11 +309,22 @@ export function formatHashRoute(route: HashRoute): string {
       return "#learn";
     }
     case "play": {
-      if (route.playMode === "sentences") {
+      if (route.playMode === "words") {
+        const track =
+          route.sentenceTrack && route.sentenceTrack !== "progressive"
+            ? String(route.sentenceTrack)
+            : null;
+        const isEn = route.wordDirection === "en-to-romaji";
+        if (track && isEn) return `#play/words/${track}?dir=en`;
+        if (track) return `#play/words/${track}`;
+        if (isEn) return "#play/words/en";
+        return "#play/words";
+      }
+      if (route.playMode && isWordBasedMode(route.playMode)) {
         if (route.sentenceTrack && route.sentenceTrack !== "progressive") {
-          return `#play/sentences/${route.sentenceTrack}`;
+          return `#play/${route.playMode}/${route.sentenceTrack}`;
         }
-        return "#play/sentences";
+        return `#play/${route.playMode}`;
       }
       const mode = route.playMode ?? "sprint";
       if (mode === "sprint" && (!route.playSet || route.playSet === "basic")) {

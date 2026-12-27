@@ -4,7 +4,17 @@ export type GameMode =
   | "lookalike"
   | "blitz"
   | "daily"
-  | "sentences";
+  | "words"
+  | "sentences"
+  | "translate";
+
+export function isSentenceMode(mode: GameMode): boolean {
+  return mode === "sentences" || mode === "translate";
+}
+
+export function isWordBasedMode(mode: GameMode): boolean {
+  return mode === "words" || mode === "sentences" || mode === "translate";
+}
 
 export const MISTAKE_PENALTY_MS = 3000;
 export const BLITZ_DURATION_MS = 60_000;

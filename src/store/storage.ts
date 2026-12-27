@@ -25,6 +25,7 @@ export interface DojoState {
   totalRuns: number;
   streak: DailyStreak;
   kanaStats: Record<string, KanaMasteryStat>;
+  wordStats: Record<string, KanaMasteryStat>;
   unlockedSets: UnlockedSets;
   bestAccuracy: BestSetAccuracy;
   badges: string[];
@@ -45,6 +46,7 @@ export function createDefaultState(): DojoState {
     totalRuns: 0,
     streak: { current: 0, best: 0, lastDate: null },
     kanaStats: {},
+    wordStats: {},
     unlockedSets: {
       dakuten: false,
       combo: false,
@@ -94,6 +96,10 @@ export function loadDojoState(
       kanaStats:
         parsed.kanaStats && typeof parsed.kanaStats === "object"
           ? parsed.kanaStats
+          : {},
+      wordStats:
+        parsed.wordStats && typeof parsed.wordStats === "object"
+          ? parsed.wordStats
           : {},
       unlockedSets: parsed.unlockedSets
         ? {

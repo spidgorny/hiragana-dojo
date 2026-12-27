@@ -289,8 +289,17 @@ export interface TranslationDict {
   modeBlitzDesc: string;
   modeDaily: string;
   modeDailyDesc: string;
+  modeWords: string;
+  modeWordsDesc: string;
   modeSentences: string;
   modeSentencesDesc: string;
+  modeTranslate: string;
+  modeTranslateDesc: string;
+  wordDirectionLabel: string;
+  dirJpToRomaji: string;
+  dirEnToRomaji: string;
+  wordLabel: string;
+  wordModeNote: string;
   unlockRequirementDakuten: string;
   unlockRequirementCombo: string;
   hintUnlockDakuten: string;
@@ -305,6 +314,10 @@ export interface TranslationDict {
   trackL3: string;
   trackL3Desc: string;
   sentenceEnglishNote: string;
+  translateNote: string;
+  wordCuesLabel: string;
+  peekKanaBtn: string;
+  revealWordBtn: string;
 
   // Arena & Progress
   imeWarning: string;
@@ -314,6 +327,9 @@ export interface TranslationDict {
   sentenceLabel: string;
   hintIdleKana: string;
   hintIdleSentence: string;
+  hintIdleTranslate: string;
+  hintIdleWordJp: string;
+  hintIdleWordEn: string;
   hintResume: string;
   hitLabel: string;
   penLabel: string;
@@ -355,12 +371,15 @@ export interface TranslationDict {
   // Charts
   latencyTitle: string;
   latencyLegend: string;
+  latencyLegendWord: string;
   answersSuffix: string;
   latencyEmpty: string;
   kpmTitle: string;
   kpmMovingAvg: string;
   kpmPeak: string;
   kpmEmpty: string;
+  wpmTitle: string;
+  wpmEmpty: string;
   heatmapTitlePrefix: string;
   heatmapMasteredSuffix: string;
   heatmapSubtitle: string;
@@ -370,6 +389,15 @@ export interface TranslationDict {
   heatmapLegendMastered: string;
   heatmapLookalike: string;
   heatmapNotAttempted: string;
+  wordHeatmapTitlePrefix: string;
+  wordHeatmapMasteredSuffix: string;
+  wordHeatmapSubtitle: string;
+  wordHeatmapLegendMastered: string;
+  wordHeatmapMaskedNote: string;
+  wordHeatmapMasteredDynamic: string;
+  wordHeatmapLegendMasteredDynamic: string;
+  adaptiveTargetLabel: string;
+  wordTargetLabel: string;
 
   // Stats & Badges
   dojoRank: string;
@@ -488,8 +516,17 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     modeBlitzDesc: "Max correct answers in 60 seconds",
     modeDaily: "Daily Challenge",
     modeDailyDesc: "Today's seeded sequence for fair comparisons",
+    modeWords: "Single Words",
+    modeWordsDesc: "Type single Japanese words before full sentences",
     modeSentences: "Sentences",
     modeSentencesDesc: "Type hiragana & katakana sentences word by word",
+    modeTranslate: "EN → Romaji",
+    modeTranslateDesc: "Given an English phrase, type its romaji word by word",
+    wordDirectionLabel: "Prompt:",
+    dirJpToRomaji: "Kana → Romaji",
+    dirEnToRomaji: "EN → Romaji",
+    wordLabel: "Word",
+    wordModeNote: "15 words per run drawn from our sentence vocabulary.",
     unlockRequirementDakuten: "unlocks at ≥90% on Basic 46 in 46 Sprint or Daily Challenge",
     unlockRequirementCombo: "unlocks at ≥90% on Dakuten 25 in 46 Sprint or Daily Challenge",
     hintUnlockDakuten: "Clear Basic 46 Sprint/Daily ≥90%",
@@ -508,6 +545,10 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     trackL3Desc:
       "Longer hiragana + katakana sentences for reading fluency and vocabulary.",
     sentenceEnglishNote: "Translation appears in small letters beneath each sentence.",
+    translateNote: "Type the romaji word by word. Press Tab to peek at the kana.",
+    wordCuesLabel: "Word cues",
+    peekKanaBtn: "Peek kana",
+    revealWordBtn: "Reveal word",
 
     imeWarning:
       "Japanese IME detected — switch to Latin/English keyboard to type romaji.",
@@ -517,6 +558,11 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     sentenceLabel: "Sentence",
     hintIdleKana: "Auto-advances on match · Backspace to edit · Esc to stop",
     hintIdleSentence: "Type romaji for each word · Backspace to edit · Esc to stop",
+    hintIdleTranslate:
+      "Type romaji word by word · Space ignored · Tab to peek kana · Esc to stop",
+    hintIdleWordJp: "Type romaji for the word · Backspace to edit · Esc to stop",
+    hintIdleWordEn:
+      "Type Japanese romaji · Tab to peek kana · Backspace to edit · Esc to stop",
     hintResume: "Click anywhere or start typing to resume",
     hitLabel: "hit",
     penLabel: "pen.",
@@ -557,12 +603,15 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
 
     latencyTitle: "Response Time (ms)",
     latencyLegend: "Green <0.9s · Amber <1.8s · Red slow/miss",
+    latencyLegendWord: "Green ≤ target · Amber learning · Red miss",
     answersSuffix: "answers",
     latencyEmpty: "Bars appear live as you answer",
     kpmTitle: "Rolling Pace (KPM)",
     kpmMovingAvg: "moving average · Peak",
     kpmPeak: "Peak",
     kpmEmpty: "Answer 2+ kana to trace your live pace",
+    wpmTitle: "Rolling Pace (WPM)",
+    wpmEmpty: "Answer 2+ words to trace your live pace",
     heatmapTitlePrefix: "Mastery Heatmap",
     heatmapMasteredSuffix: "mastered <1s",
     heatmapSubtitle: "Click any tile to inspect speed, mnemonic & confusable pairs",
@@ -572,6 +621,16 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     heatmapLegendMastered: "<1s Mastered",
     heatmapLookalike: "Look-alike",
     heatmapNotAttempted: "Not attempted yet",
+    wordHeatmapTitlePrefix: "Word Mastery Heatmap",
+    wordHeatmapMasteredSuffix: "mastered <2.5s",
+    wordHeatmapSubtitle: "Click any word to inspect speed, romaji & meaning",
+    wordHeatmapLegendMastered: "<2.5s Mastered",
+    wordHeatmapMaskedNote:
+      "Hidden during EN → Romaji runs so answers aren't spoiled.",
+    wordHeatmapMasteredDynamic: "mastered",
+    wordHeatmapLegendMasteredDynamic: "Mastered",
+    adaptiveTargetLabel: "Adaptive target",
+    wordTargetLabel: "target",
 
     dojoRank: "Dojo Rank",
     xpToNextPrefix: "XP to",
@@ -689,8 +748,17 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     modeBlitzDesc: "Максимум правильных ответов за 60 секунд",
     modeDaily: "Испытание дня",
     modeDailyDesc: "Единая ежедневная последовательность",
+    modeWords: "Отдельные слова",
+    modeWordsDesc: "Тренируйте отдельные японские слова перед предложениями",
     modeSentences: "Предложения",
     modeSentencesDesc: "Вводите фразы на хирагане и катакане по словам",
+    modeTranslate: "EN → Ромадзи",
+    modeTranslateDesc: "Переводите фразы и вводите японский ромадзи слово за словом",
+    wordDirectionLabel: "Задание:",
+    dirJpToRomaji: "Кана → Ромадзи",
+    dirEnToRomaji: "EN → Ромадзи",
+    wordLabel: "Слово",
+    wordModeNote: "15 слов за забег из словаря наших предложений.",
     unlockRequirementDakuten: "откроется при ≥90% на Базе 46 в Спринте 46 или Испытании дня",
     unlockRequirementCombo: "откроется при ≥90% на Дакутэн 25 в Спринте 46 или Испытании дня",
     hintUnlockDakuten: "Пройдите Базу 46 ≥90% в Спринте/Дне",
@@ -709,6 +777,10 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     trackL3Desc:
       "Более длинные предложения на хирагане и катакане для беглого чтения.",
     sentenceEnglishNote: "Перевод отображается мелким шрифтом под каждым предложением.",
+    translateNote: "Вводите ромадзи слово за словом. Нажмите Tab для подсказки каной.",
+    wordCuesLabel: "Подсказки слов",
+    peekKanaBtn: "Показать кану",
+    revealWordBtn: "Показать слово",
 
     imeWarning:
       "Обнаружена японская раскладка (IME) — переключитесь на английскую для ввода ромадзи.",
@@ -718,6 +790,11 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     sentenceLabel: "Фраза",
     hintIdleKana: "Автопереход при совпадении · Backspace — стереть · Esc — стоп",
     hintIdleSentence: "Вводите ромадзи каждого слова · Backspace — стереть · Esc — стоп",
+    hintIdleTranslate:
+      "Вводите ромадзи по словам · Tab — кана · Backspace — стереть · Esc — стоп",
+    hintIdleWordJp: "Вводите ромадзи слова · Backspace — стереть · Esc — стоп",
+    hintIdleWordEn:
+      "Вводите японский ромадзи · Tab — кана · Backspace — стереть · Esc — стоп",
     hintResume: "Нажмите в любом месте или начните печатать",
     hitLabel: "верно",
     penLabel: "штраф",
@@ -758,12 +835,15 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
 
     latencyTitle: "Время ответа (мс)",
     latencyLegend: "Зелёный <0.9с · Жёлтый <1.8с · Красный — медленно/ошибка",
+    latencyLegendWord: "Зелёный ≤ цель · Жёлтый — в процессе · Красный — ошибка",
     answersSuffix: "отв.",
     latencyEmpty: "Столбики появятся, как только начнёте отвечать",
     kpmTitle: "Текущий темп (знак/мин)",
     kpmMovingAvg: "скользящее среднее · Пик",
     kpmPeak: "Пик",
     kpmEmpty: "Ответьте на 2+ знака, чтобы увидеть график темпа",
+    wpmTitle: "Текущий темп (слов/мин)",
+    wpmEmpty: "Ответьте на 2+ слова, чтобы увидеть график темпа",
     heatmapTitlePrefix: "Карта освоения",
     heatmapMasteredSuffix: "освоено <1с",
     heatmapSubtitle: "Нажмите на плитку, чтобы увидеть скорость, мнемонику и похожие знаки",
@@ -773,6 +853,16 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     heatmapLegendMastered: "<1с Освоен",
     heatmapLookalike: "Похожий",
     heatmapNotAttempted: "Ещё нет попыток",
+    wordHeatmapTitlePrefix: "Карта освоения слов",
+    wordHeatmapMasteredSuffix: "освоено <2.5с",
+    wordHeatmapSubtitle: "Нажмите на слово, чтобы увидеть скорость, ромадзи и перевод",
+    wordHeatmapLegendMastered: "<2.5с Освоено",
+    wordHeatmapMaskedNote:
+      "Скрыто во время забега EN → Ромадзи, чтобы не подсказывать ответы.",
+    wordHeatmapMasteredDynamic: "освоено",
+    wordHeatmapLegendMasteredDynamic: "Освоено",
+    adaptiveTargetLabel: "Адапт. цель",
+    wordTargetLabel: "цель",
 
     dojoRank: "Ранг додзё",
     xpToNextPrefix: "XP до",

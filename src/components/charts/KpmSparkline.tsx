@@ -4,9 +4,14 @@ import { useI18n } from "../../i18n/context";
 interface KpmSparklineProps {
   samples: readonly AnswerSample[];
   windowSize?: number;
+  unit?: "KPM" | "WPM";
 }
 
-export function KpmSparkline({ samples, windowSize = 5 }: KpmSparklineProps) {
+export function KpmSparkline({
+  samples,
+  windowSize = 5,
+  unit = "KPM",
+}: KpmSparklineProps) {
   const { t } = useI18n();
   const series = computeRollingKpmSeries(samples, windowSize);
   const currentKpm = series.length > 0 ? series[series.length - 1] : 0;
@@ -45,24 +50,24 @@ export function KpmSparkline({ samples, windowSize = 5 }: KpmSparklineProps) {
       <div className="mb-2 flex items-center justify-between gap-2">
         <div>
           <h3 className="text-xs font-bold uppercase tracking-wide text-stone-700 dark:text-stone-300">
-            {t.kpmTitle}
+            {unit === "WPM" ? t.wpmTitle : t.kpmTitle}
           </h3>
           <p className="text-[11px] text-stone-500 dark:text-stone-400">
             {windowSize} · {t.kpmMovingAvg}{" "}
             <strong className="font-mono text-stone-700 dark:text-stone-200">
               {peakKpm.toFixed(1)}
             </strong>{" "}
-            KPM
+            {unit}
           </p>
         </div>
         <span className="rounded-lg bg-emerald-50 px-2 py-0.5 font-mono text-sm font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-          {currentKpm.toFixed(1)} KPM
+          {currentKpm.toFixed(1)} {unit}
         </span>
       </div>
 
       {series.length < 2 ? (
         <div className="flex h-[110px] items-center justify-center rounded-xl bg-stone-50 text-xs text-stone-400 dark:bg-stone-800/40 dark:text-stone-500">
-          {t.kpmEmpty}
+          {unit === "WPM" ? t.wpmEmpty : t.kpmEmpty}
         </div>
       ) : (
         <svg

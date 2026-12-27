@@ -10,7 +10,9 @@ import { createSeededRng } from "../engine/seededRandom";
 import { LocalScoreStore } from "../store/localScoreStore";
 import {
   STORAGE_KEY,
+  createDefaultState,
   loadDojoState,
+  saveDojoState,
   updateDailyStreak,
 } from "../store/storage";
 
@@ -199,5 +201,19 @@ describe("LocalScoreStore leaderboard and PB ghost retrieval", () => {
       combo: null,
       katakana: null,
     });
+    expect(loadDojoState(storage).wordStats).toEqual({});
+
+    const withWords = createDefaultState();
+    withWords.wordStats["すし"] = {
+      attempts: 3,
+      mistakes: 0,
+      avgMs: 1400,
+      box: 2,
+      lastSeenAt: 123456,
+    };
+    saveDojoState(withWords, storage);
+    expect(loadDojoState(storage).wordStats["すし"]).toEqual(
+      withWords.wordStats["すし"],
+    );
   });
 });

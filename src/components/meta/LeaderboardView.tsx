@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { Calendar, Medal, Pencil, Trophy, Check } from "lucide-react";
-import { formatSeconds, type GameMode } from "../../engine/session";
+import {
+  formatSeconds,
+  isWordBasedMode,
+  type GameMode,
+} from "../../engine/session";
 import { getTodayDateKey } from "../../engine/seededRandom";
 import { useI18n } from "../../i18n/context";
 import type { ScoreEntry, ScoreStore } from "../../store/scoreStore";
@@ -11,7 +15,9 @@ const MODE_IDS: readonly GameMode[] = [
   "blitz",
   "lookalike",
   "mastery",
+  "words",
   "sentences",
+  "translate",
 ];
 
 interface LeaderboardViewProps {
@@ -58,8 +64,12 @@ export function LeaderboardView({
         return t.modeLookalike;
       case "mastery":
         return t.modeMastery;
+      case "words":
+        return t.modeWords;
       case "sentences":
         return t.modeSentences;
+      case "translate":
+        return t.modeTranslate;
     }
   };
 
@@ -257,7 +267,7 @@ export function LeaderboardView({
                       )}
                     </td>
                     <td className="px-4 py-3 font-mono text-xs text-stone-700 dark:text-stone-300">
-                      {score.kpm.toFixed(1)} {mode === "sentences" ? "WPM" : "KPM"}
+                      {score.kpm.toFixed(1)} {isWordBasedMode(mode) ? "WPM" : "KPM"}
                     </td>
                     <td className="px-4 py-3 font-mono text-xs text-stone-700 dark:text-stone-300">
                       {score.accuracy.toFixed(1)}%

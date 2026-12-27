@@ -1,24 +1,31 @@
 import { useState } from "react";
+import { getWordThresholds, type WordPaceProfile } from "../../data/words";
 import type { AnswerSample } from "../../engine/session";
 import { useI18n } from "../../i18n/context";
 
 interface LatencyBarChartProps {
   samples: readonly AnswerSample[];
   maxBars?: number;
+  wordPaceProfile?: WordPaceProfile;
 }
 
 export function LatencyBarChart({
   samples,
   maxBars = 48,
+  wordPaceProfile,
 }: LatencyBarChartProps) {
   const { t } = useI18n();
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const visible = samples.slice(-maxBars);
 
-  const maxMs = Math.max(
-    1800,
-    ...visible.map((s) => Math.min(s.ms, 5000)),
-  );
+  const clampCapMs = wordPaceProfile ? 10_000 : 5000;
+  const maxMs = wordPaceProfile
+    ? Math.max(
+        wordPaceProfile.typicalWordMs * 1.8,
+        ...visible.map((s) => Math.min(s.ms, clampCapMs)),
+      )
+    : Math.max(1800, ...visible.map((s) => Math.min(s.ms, clampCapMs)));
+  const referenceMs = wordPaceProfile ? wordPaceProfile.typicalWordMs : 900;
   const hovered = hoveredIdx !== null ? visible[hoveredIdx] : null;
 
   const width = 460;
@@ -27,6 +34,10 @@ export function LatencyBarChart({
   const usableH = height - padBottom - 8;
   const slotW = visible.length > 0 ? width / Math.max(visible.length, 16) : 10;
   const barW = Math.max(3, slotW - 2);
+  const referenceY = Math.min(
+    height - padBottom,
+    Math.max(8, height - padBottom - (referenceMs / maxMs) * usableH),
+  );
 
   return (
     <div className="flex flex-col rounded-2xl border border-stone-200 bg-white p-4 shadow-sm dark:border-stone-800 dark:bg-stone-900">
@@ -38,7 +49,9 @@ export function LatencyBarChart({
           <p className="text-[11px] text-stone-500 dark:text-stone-400">
             {hovered
               ? `${hovered.char} (${hovered.romaji}) — ${hovered.ms}ms${hovered.hadMistake ? ` · ${t.missTag}` : ""}`
-              : t.latencyLegend}
+              : wordPaceProfile
+                ? `${t.latencyLegendWord} (~${(wordPaceProfile.typicalWordMs / 1000).toFixed(1)}s)`
+                : t.latencyLegend}
           </p>
         </div>
         <span className="font-mono text-xs text-stone-500 dark:text-stone-400">
@@ -57,28 +70,41 @@ export function LatencyBarChart({
           role="img"
           aria-label="Response latency bar chart per answered character"
         >
-          {/* Reference line at 900ms */}
+          {/* Reference line at target speed */}
           <line
             x1={0}
             x2={width}
-            y1={height - padBottom - (900 / maxMs) * usableH}
-            y2={height - padBottom - (900 / maxMs) * usableH}
+            y1={referenceY}
+            y2={referenceY}
             stroke="currentColor"
             strokeDasharray="4 4"
             className="text-emerald-500/40"
             strokeWidth={1}
           />
           {visible.map((sample, i) => {
-            const clamped = Math.min(sample.ms, 5000);
+            const clamped = Math.min(sample.ms, clampCapMs);
             const h = Math.max(4, (clamped / maxMs) * usableH);
             const x = i * slotW;
             const y = height - padBottom - h;
-            const colorClass =
-              sample.hadMistake || sample.ms > 1800
+            let colorClass: string;
+            if (wordPaceProfile) {
+              const { masteredMs } = getWordThresholds(
+                sample.romaji.length,
+                wordPaceProfile,
+              );
+              colorClass = sample.hadMistake
                 ? "fill-rose-500"
-                : sample.ms < 900
+                : sample.ms <= masteredMs
                   ? "fill-emerald-500"
                   : "fill-amber-500";
+            } else {
+              colorClass =
+                sample.hadMistake || sample.ms > 1800
+                  ? "fill-rose-500"
+                  : sample.ms < 900
+                    ? "fill-emerald-500"
+                    : "fill-amber-500";
+            }
             return (
               <rect
                 key={`${sample.char}-${sample.elapsedAtFinishMs}-${i}`}

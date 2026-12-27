@@ -31,6 +31,7 @@ export function updateKanaStat(
   ms: number,
   hadMistake: boolean,
   now: number = Date.now(),
+  promoteMsThreshold: number = PROMOTE_MS_THRESHOLD,
 ): KanaMasteryStat {
   const clampedMs = Math.max(50, Math.min(ms, 30_000));
   if (!prev || prev.attempts === 0) {
@@ -38,7 +39,7 @@ export function updateKanaStat(
       attempts: 1,
       mistakes: hadMistake ? 1 : 0,
       avgMs: clampedMs,
-      box: !hadMistake && clampedMs < PROMOTE_MS_THRESHOLD ? 1 : 0,
+      box: !hadMistake && clampedMs < promoteMsThreshold ? 1 : 0,
       lastSeenAt: now,
     };
   }
@@ -51,7 +52,7 @@ export function updateKanaStat(
   let box = prev.box;
   if (hadMistake) {
     box = 0;
-  } else if (clampedMs < PROMOTE_MS_THRESHOLD) {
+  } else if (clampedMs < promoteMsThreshold) {
     box = Math.min(MAX_LEITNER_BOX, box + 1);
   }
 

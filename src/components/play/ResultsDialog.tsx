@@ -13,6 +13,7 @@ import type { BadgeDefinition, UnlockedSets } from "../../engine/badges";
 import {
   MISTAKE_PENALTY_MS,
   formatSeconds,
+  isWordBasedMode,
   type GameMode,
   type SlowestKanaItem,
 } from "../../engine/session";
@@ -77,8 +78,12 @@ export function ResultsDialog({
         return t.modeBlitz;
       case "daily":
         return t.modeDaily;
+      case "words":
+        return t.modeWords;
       case "sentences":
         return t.modeSentences;
+      case "translate":
+        return t.modeTranslate;
     }
   };
 
@@ -169,7 +174,7 @@ export function ResultsDialog({
                 {summary.kpm.toFixed(1)}
               </p>
               <p className="text-[10px] text-stone-500">
-                {summary.mode === "sentences" ? "WPM" : "KPM"}
+                {isWordBasedMode(summary.mode) ? "WPM" : "KPM"}
               </p>
             </div>
 
@@ -235,12 +240,12 @@ export function ResultsDialog({
             if (!targetLabel) return null;
 
             const isQualifying =
-              summary.mode !== "sentences" &&
+              !isWordBasedMode(summary.mode) &&
               !summary.isCustom &&
               summary.kanaSet === requiredSet &&
               (summary.mode === "sprint" || summary.mode === "daily");
 
-            if (summary.mode === "sentences") return null;
+            if (isWordBasedMode(summary.mode)) return null;
 
             if (isQualifying && summary.accuracy < 90) {
               const barPct = Math.min(100, (summary.accuracy / 90) * 100);
@@ -314,14 +319,13 @@ export function ResultsDialog({
           {summary.slowest.length > 0 && (
             <div className="mt-5">
               <p className="mb-2 text-xs font-bold uppercase tracking-wide text-stone-500 dark:text-stone-400">
-                {summary.mode === "sentences" ? t.slowestWords : t.slowestChars}
+                {isWordBasedMode(summary.mode) ? t.slowestWords : t.slowestChars}
               </p>
               <ul className="space-y-1.5">
                 {summary.slowest.map((item) => {
-                  const entry =
-                    summary.mode === "sentences"
-                      ? undefined
-                      : KANA_BY_CHAR.get(item.char);
+                  const entry = isWordBasedMode(summary.mode)
+                    ? undefined
+                    : KANA_BY_CHAR.get(item.char);
                   return (
                     <li
                       key={item.char}
@@ -375,7 +379,7 @@ export function ResultsDialog({
               {t.leaderboardBtn}
             </button>
             {onTrySentences &&
-              summary.mode !== "sentences" &&
+              !isWordBasedMode(summary.mode) &&
               (summary.unlockedSet === "dakuten" ||
                 summary.unlockedSetMessage?.includes("Dakuten") ||
                 ((summary.mode === "sprint" || summary.mode === "daily") &&
@@ -390,7 +394,7 @@ export function ResultsDialog({
                   {t.trySentencesBtn}
                 </button>
               )}
-            {summary.mode !== "sentences" && summary.slowest.length > 0 && (
+            {!isWordBasedMode(summary.mode) && summary.slowest.length > 0 && (
               <button
                 type="button"
                 onClick={() =>

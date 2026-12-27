@@ -28,6 +28,15 @@ import {
   type SentenceTrack,
   type SentenceWord,
 } from "./data/sentences";
+import {
+  PRACTICE_WORDS,
+  PRACTICE_WORD_BY_JP,
+  buildWordDeck,
+  computeWordPaceProfile,
+  getWordThresholds,
+  type PracticeWord,
+  type WordDirection,
+} from "./data/words";
 import { VISUAL_GROUP_BY_ID, type VisualGroupId } from "./data/visualGroups";
 import {
   evaluateNewBadges,
@@ -55,6 +64,8 @@ import {
   computeKpm,
   computeSetAccuracyPercent,
   computeSlowestKana,
+  isSentenceMode,
+  isWordBasedMode,
   type AnswerSample,
   type GameMode,
 } from "./engine/session";
@@ -81,7 +92,9 @@ import { StatsOverview } from "./components/meta/StatsOverview";
 import { ModeSelector } from "./components/play/ModeSelector";
 import { ResultsDialog, type RunSummary } from "./components/play/ResultsDialog";
 import { SentenceArena } from "./components/play/SentenceArena";
+import { TranslateArena } from "./components/play/TranslateArena";
 import { TypingArena } from "./components/play/TypingArena";
+import { WordArena } from "./components/play/WordArena";
 
 function resolvePlaySet(
   requested: KanaSet,
@@ -144,11 +157,15 @@ export function App() {
   const [sentenceTrack, setSentenceTrack] = useState<SentenceTrack>(
     initialRoute.sentenceTrack ?? "progressive",
   );
+  const [wordDirection, setWordDirection] = useState<WordDirection>(
+    initialRoute.wordDirection ?? "jp-to-romaji",
+  );
 
   // Active run state
   const [running, setRunning] = useState(false);
   const [queue, setQueue] = useState<KanaEntry[]>([]);
   const [activeEntry, setActiveEntry] = useState<KanaEntry | null>(null);
+  const [wordDeck, setWordDeck] = useState<PracticeWord[]>([]);
   const [sentenceDeck, setSentenceDeck] = useState<PracticeSentence[]>([]);
   const [sentenceIndex, setSentenceIndex] = useState(0);
   const [wordIndex, setWordIndex] = useState(0);
@@ -168,6 +185,7 @@ export function App() {
   const mistakesRef = useRef(0);
   const runXpRef = useRef(0);
   const comboRef = useRef(0);
+  const wordDeckRef = useRef<PracticeWord[]>([]);
   const sentenceDeckRef = useRef<PracticeSentence[]>([]);
   const sentenceIndexRef = useRef(0);
   const wordIndexRef = useRef(0);
@@ -180,6 +198,8 @@ export function App() {
   kanaSetRef.current = kanaSet;
   const sentenceTrackRef = useRef(sentenceTrack);
   sentenceTrackRef.current = sentenceTrack;
+  const wordDirectionRef = useRef(wordDirection);
+  wordDirectionRef.current = wordDirection;
   const leaderboardModeRef = useRef(leaderboardMode);
   leaderboardModeRef.current = leaderboardMode;
   const runningRef = useRef(running);
@@ -208,6 +228,7 @@ export function App() {
         playMode?: GameMode;
         playSet?: KanaSet;
         sentenceTrack?: SentenceTrack;
+        wordDirection?: WordDirection;
         leaderboardMode?: GameMode;
       },
     ) => {
@@ -220,6 +241,7 @@ export function App() {
           playMode: overrides?.playMode ?? modeRef.current,
           playSet: overrides?.playSet ?? kanaSetRef.current,
           sentenceTrack: overrides?.sentenceTrack ?? sentenceTrackRef.current,
+          wordDirection: overrides?.wordDirection ?? wordDirectionRef.current,
           leaderboardMode: overrides?.leaderboardMode ?? leaderboardModeRef.current,
         },
         "push",
@@ -509,12 +531,33 @@ export function App() {
       setCombo(0);
       setElapsedMs(0);
 
-      if (runMode === "sentences") {
+      if (runMode === "words") {
+        const track = opts?.overrideSentenceTrack ?? sentenceTrack;
+        const builtDeck = buildWordDeck(track);
+        wordDeckRef.current = builtDeck;
+        sentenceDeckRef.current = [];
+        sentenceIndexRef.current = 0;
+        wordIndexRef.current = 0;
+        setWordDeck(builtDeck);
+        setSentenceDeck([]);
+        setSentenceIndex(0);
+        setWordIndex(0);
+        setQueue([]);
+        setActiveEntry(null);
+        setGhostSplits(undefined);
+        runStartRef.current = Date.now();
+        setRunning(true);
+        return;
+      }
+
+      if (isSentenceMode(runMode)) {
         const track = opts?.overrideSentenceTrack ?? sentenceTrack;
         const builtDeck = buildSentenceDeck(track);
+        wordDeckRef.current = [];
         sentenceDeckRef.current = builtDeck;
         sentenceIndexRef.current = 0;
         wordIndexRef.current = 0;
+        setWordDeck([]);
         setSentenceDeck(builtDeck);
         setSentenceIndex(0);
         setWordIndex(0);
@@ -529,9 +572,11 @@ export function App() {
       const pool = opts?.overridePool ?? activePool;
       if (pool.length === 0) return;
 
+      wordDeckRef.current = [];
       sentenceDeckRef.current = [];
       sentenceIndexRef.current = 0;
       wordIndexRef.current = 0;
+      setWordDeck([]);
       setSentenceDeck([]);
       setSentenceIndex(0);
       setWordIndex(0);
@@ -651,13 +696,37 @@ export function App() {
     [mode, activePool, targetCount, queue, finishRun],
   );
 
+  const wordPaceProfile = useMemo(
+    () => computeWordPaceProfile(state.wordStats),
+    [state.wordStats],
+  );
+  const wordPaceProfileRef = useRef(wordPaceProfile);
+  wordPaceProfileRef.current = wordPaceProfile;
+
   const handleWordResult = useCallback(
     (word: SentenceWord, ms: number, hadMistake: boolean) => {
+      const { masteredMs } = getWordThresholds(
+        word.romaji.length,
+        wordPaceProfileRef.current,
+      );
       if (hadMistake && ms === 0) {
         mistakesRef.current += 1;
         comboRef.current = 0;
         setMistakes(mistakesRef.current);
         setCombo(0);
+        setState((prev) => ({
+          ...prev,
+          wordStats: {
+            ...prev.wordStats,
+            [word.jp]: updateKanaStat(
+              prev.wordStats[word.jp],
+              Math.round(masteredMs * 1.4),
+              true,
+              Date.now(),
+              masteredMs,
+            ),
+          },
+        }));
         return;
       }
 
@@ -678,6 +747,20 @@ export function App() {
         setCombo(comboRef.current);
         runXpRef.current += computeAnswerXp(ms, comboRef.current, false);
       }
+
+      setState((prev) => ({
+        ...prev,
+        wordStats: {
+          ...prev.wordStats,
+          [word.jp]: updateKanaStat(
+            prev.wordStats[word.jp],
+            ms,
+            hadMistake,
+            Date.now(),
+            masteredMs,
+          ),
+        },
+      }));
 
       const deck = sentenceDeckRef.current;
       const sIdx = sentenceIndexRef.current;
@@ -708,13 +791,88 @@ export function App() {
     [finishRun],
   );
 
+  const handleSingleWordResult = useCallback(
+    (word: PracticeWord, ms: number, hadMistake: boolean) => {
+      const { masteredMs } = getWordThresholds(
+        word.romaji.length,
+        wordPaceProfileRef.current,
+      );
+      if (hadMistake && ms === 0) {
+        mistakesRef.current += 1;
+        comboRef.current = 0;
+        setMistakes(mistakesRef.current);
+        setCombo(0);
+        setState((prev) => ({
+          ...prev,
+          wordStats: {
+            ...prev.wordStats,
+            [word.jp]: updateKanaStat(
+              prev.wordStats[word.jp],
+              Math.round(masteredMs * 1.4),
+              true,
+              Date.now(),
+              masteredMs,
+            ),
+          },
+        }));
+        return;
+      }
+
+      const nowElapsed = Date.now() - runStartRef.current;
+      const sample: AnswerSample = {
+        char: word.jp,
+        romaji: word.romaji,
+        gloss: word.gloss,
+        ms,
+        hadMistake,
+        elapsedAtFinishMs: nowElapsed,
+      };
+      samplesRef.current = [...samplesRef.current, sample];
+      setSamples(samplesRef.current);
+
+      if (!hadMistake) {
+        comboRef.current += 1;
+        setCombo(comboRef.current);
+        runXpRef.current += computeAnswerXp(ms, comboRef.current, false);
+      }
+
+      setState((prev) => ({
+        ...prev,
+        wordStats: {
+          ...prev.wordStats,
+          [word.jp]: updateKanaStat(
+            prev.wordStats[word.jp],
+            ms,
+            hadMistake,
+            Date.now(),
+            masteredMs,
+          ),
+        },
+      }));
+
+      const deck = wordDeckRef.current;
+      const wIdx = wordIndexRef.current;
+
+      if (wIdx + 1 < deck.length) {
+        wordIndexRef.current = wIdx + 1;
+        setWordIndex(wIdx + 1);
+        return;
+      }
+
+      void finishRun(nowElapsed);
+    },
+    [finishRun],
+  );
+
   const handleStop = useCallback(() => {
     stopTimer();
     setRunning(false);
     setActiveEntry(null);
+    wordDeckRef.current = [];
     sentenceDeckRef.current = [];
     sentenceIndexRef.current = 0;
     wordIndexRef.current = 0;
+    setWordDeck([]);
     setSentenceDeck([]);
     setSentenceIndex(0);
     setWordIndex(0);
@@ -738,6 +896,7 @@ export function App() {
         ? resolvePlaySet(route.playSet, stateRef.current.unlockedSets)
         : undefined;
       const nextSentenceTrack = route.sentenceTrack;
+      const nextWordDirection = route.wordDirection;
 
       if (nextPlayMode) {
         setMode(nextPlayMode);
@@ -747,6 +906,9 @@ export function App() {
       }
       if (nextSentenceTrack !== undefined) {
         setSentenceTrack(nextSentenceTrack);
+      }
+      if (nextWordDirection) {
+        setWordDirection(nextWordDirection);
       }
       if (route.leaderboardMode) {
         setLeaderboardMode(route.leaderboardMode);
@@ -764,6 +926,9 @@ export function App() {
       const sentenceTrackChanged =
         nextSentenceTrack !== undefined &&
         nextSentenceTrack !== sentenceTrackRef.current;
+      const wordDirectionChanged =
+        nextWordDirection !== undefined &&
+        nextWordDirection !== wordDirectionRef.current;
 
       if (playModeChanged || playSetChanged) {
         setCustomChars(null);
@@ -775,7 +940,8 @@ export function App() {
         (route.tab !== "play" ||
           playModeChanged ||
           playSetChanged ||
-          sentenceTrackChanged)
+          sentenceTrackChanged ||
+          wordDirectionChanged)
       ) {
         handleStop();
         setSummary(null);
@@ -902,6 +1068,36 @@ export function App() {
     }),
     [state.kanaStats],
   );
+
+  const wordHeatmapWords = useMemo<readonly PracticeWord[]>(() => {
+    if (running && mode === "words" && wordDeck.length > 0) {
+      return wordDeck;
+    }
+    if (running && isSentenceMode(mode) && sentenceDeck.length > 0) {
+      const seen = new Set<string>();
+      const list: PracticeWord[] = [];
+      for (const s of sentenceDeck) {
+        for (const w of s.words) {
+          if (seen.has(w.jp)) continue;
+          const match = PRACTICE_WORD_BY_JP.get(w.jp);
+          if (match) {
+            seen.add(w.jp);
+            list.push(match);
+          }
+        }
+      }
+      return list.length > 0 ? list : PRACTICE_WORDS;
+    }
+    if (sentenceTrack !== "progressive") {
+      return PRACTICE_WORDS.filter((w) => w.level === sentenceTrack);
+    }
+    return PRACTICE_WORDS;
+  }, [running, mode, wordDeck, sentenceDeck, sentenceTrack]);
+
+  const maskWordHeatmap =
+    running &&
+    (mode === "translate" ||
+      (mode === "words" && wordDirection === "en-to-romaji"));
 
   return (
     <I18nProvider
@@ -1043,6 +1239,7 @@ export function App() {
                       playMode: next,
                       playSet: kanaSet,
                       sentenceTrack,
+                      wordDirection,
                     },
                     "replace",
                   );
@@ -1056,6 +1253,7 @@ export function App() {
                       playMode: mode,
                       playSet: next,
                       sentenceTrack,
+                      wordDirection,
                     },
                     "replace",
                   );
@@ -1071,6 +1269,21 @@ export function App() {
                       playMode: mode,
                       playSet: kanaSet,
                       sentenceTrack: next,
+                      wordDirection,
+                    },
+                    "replace",
+                  );
+                }}
+                wordDirection={wordDirection}
+                onChangeWordDirection={(next) => {
+                  setWordDirection(next);
+                  syncUrlHash(
+                    {
+                      tab: "play",
+                      playMode: mode,
+                      playSet: kanaSet,
+                      sentenceTrack,
+                      wordDirection: next,
                     },
                     "replace",
                   );
@@ -1116,7 +1329,67 @@ export function App() {
               />
             )}
 
-            {running && mode !== "sentences" && (
+            {running && mode === "translate" && sentenceDeck[sentenceIndex] && (
+              <TranslateArena
+                sentence={sentenceDeck[sentenceIndex]}
+                previousSentence={
+                  sentenceIndex > 0 ? (sentenceDeck[sentenceIndex - 1] ?? null) : null
+                }
+                sentenceIndex={sentenceIndex}
+                totalSentences={sentenceDeck.length}
+                wordIndex={wordIndex}
+                completedWords={samples.length}
+                totalWords={sentenceDeck.reduce(
+                  (sum, s) => sum + s.words.length,
+                  0,
+                )}
+                elapsedMs={elapsedMs}
+                mistakes={mistakes}
+                accuracy={liveAccuracy}
+                combo={combo}
+                fontClass={fontClass}
+                running={running}
+                onWordResult={handleWordResult}
+                onRestart={() => void startRun()}
+                onStop={handleStop}
+              />
+            )}
+
+            {running && mode === "words" && wordDeck[wordIndex] && (
+              <WordArena
+                word={wordDeck[wordIndex]}
+                previousWord={
+                  wordIndex > 0 ? (wordDeck[wordIndex - 1] ?? null) : null
+                }
+                direction={wordDirection}
+                onChangeDirection={(next) => {
+                  setWordDirection(next);
+                  syncUrlHash(
+                    {
+                      tab: "play",
+                      playMode: mode,
+                      playSet: kanaSet,
+                      sentenceTrack,
+                      wordDirection: next,
+                    },
+                    "replace",
+                  );
+                }}
+                wordIndex={wordIndex}
+                totalWords={wordDeck.length}
+                elapsedMs={elapsedMs}
+                mistakes={mistakes}
+                accuracy={liveAccuracy}
+                combo={combo}
+                fontClass={fontClass}
+                running={running}
+                onWordResult={handleSingleWordResult}
+                onRestart={() => void startRun()}
+                onStop={handleStop}
+              />
+            )}
+
+            {running && !isWordBasedMode(mode) && (
               <TypingArena
                 mode={mode}
                 activeEntry={activeEntry}
@@ -1146,6 +1419,17 @@ export function App() {
               }
               kanaStats={state.kanaStats}
               fontClass={fontClass}
+              paceUnit={isWordBasedMode(mode) ? "WPM" : "KPM"}
+              wordHeatmap={
+                isWordBasedMode(mode)
+                  ? {
+                      words: wordHeatmapWords,
+                      wordStats: state.wordStats,
+                      paceProfile: wordPaceProfile,
+                      masked: maskWordHeatmap,
+                    }
+                  : undefined
+              }
             />
           </div>
         )}

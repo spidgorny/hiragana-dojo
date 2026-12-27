@@ -73,6 +73,35 @@ describe("parseHashRoute", () => {
   });
 
   it("parses play deep links, shorthands, sentence tracks, and query params", () => {
+    expect(parseHashRoute("#play/words")).toEqual({
+      tab: "play",
+      playMode: "words",
+    });
+    expect(parseHashRoute("#words")).toEqual({
+      tab: "play",
+      playMode: "words",
+    });
+    expect(parseHashRoute("#play/words/2")).toEqual({
+      tab: "play",
+      playMode: "words",
+      sentenceTrack: 2,
+    });
+    expect(parseHashRoute("#play/words/en")).toEqual({
+      tab: "play",
+      playMode: "words",
+      wordDirection: "en-to-romaji",
+    });
+    expect(parseHashRoute("#words/en")).toEqual({
+      tab: "play",
+      playMode: "words",
+      wordDirection: "en-to-romaji",
+    });
+    expect(parseHashRoute("#play/words/2?dir=en")).toEqual({
+      tab: "play",
+      playMode: "words",
+      sentenceTrack: 2,
+      wordDirection: "en-to-romaji",
+    });
     expect(parseHashRoute("#play/sentences")).toEqual({
       tab: "play",
       playMode: "sentences",
@@ -118,9 +147,31 @@ describe("parseHashRoute", () => {
       playMode: "sentences",
       sentenceTrack: 1,
     });
+    expect(parseHashRoute("#play/translate")).toEqual({
+      tab: "play",
+      playMode: "translate",
+    });
+    expect(parseHashRoute("#translate")).toEqual({
+      tab: "play",
+      playMode: "translate",
+    });
+    expect(parseHashRoute("#play/translate/2")).toEqual({
+      tab: "play",
+      playMode: "translate",
+      sentenceTrack: 2,
+    });
+    expect(parseHashRoute("#translate/l1")).toEqual({
+      tab: "play",
+      playMode: "translate",
+      sentenceTrack: 1,
+    });
   });
 
   it("parses leaderboard deep links and query params", () => {
+    expect(parseHashRoute("#leaderboard/words")).toEqual({
+      tab: "leaderboard",
+      leaderboardMode: "words",
+    });
     expect(parseHashRoute("#leaderboard/sentences")).toEqual({
       tab: "leaderboard",
       leaderboardMode: "sentences",
@@ -132,6 +183,14 @@ describe("parseHashRoute", () => {
     expect(parseHashRoute("#leaderboard?mode=blitz")).toEqual({
       tab: "leaderboard",
       leaderboardMode: "blitz",
+    });
+    expect(parseHashRoute("#leaderboard/translate")).toEqual({
+      tab: "leaderboard",
+      leaderboardMode: "translate",
+    });
+    expect(parseHashRoute("#board/translate")).toEqual({
+      tab: "leaderboard",
+      leaderboardMode: "translate",
     });
   });
 
@@ -224,11 +283,24 @@ describe("formatHashRoute", () => {
       { tab: "play" },
       { tab: "play", playMode: "daily" },
       { tab: "play", playMode: "blitz", playSet: "katakana" },
+      { tab: "play", playMode: "words" },
+      { tab: "play", playMode: "words", sentenceTrack: 2 },
+      { tab: "play", playMode: "words", wordDirection: "en-to-romaji" },
+      {
+        tab: "play",
+        playMode: "words",
+        sentenceTrack: 2,
+        wordDirection: "en-to-romaji",
+      },
       { tab: "play", playMode: "sentences" },
       { tab: "play", playMode: "sentences", sentenceTrack: 2 },
+      { tab: "play", playMode: "translate" },
+      { tab: "play", playMode: "translate", sentenceTrack: 3 },
       { tab: "stats" },
       { tab: "leaderboard" },
+      { tab: "leaderboard", leaderboardMode: "words" },
       { tab: "leaderboard", leaderboardMode: "sentences" },
+      { tab: "leaderboard", leaderboardMode: "translate" },
     ];
 
     for (const route of routes) {

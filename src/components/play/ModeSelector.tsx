@@ -1,4 +1,5 @@
 import {
+  ArrowRightLeft,
   Brain,
   Calendar,
   Eye,
@@ -7,11 +8,17 @@ import {
   MessageSquareText,
   Play,
   Timer,
+  Type,
 } from "lucide-react";
 import type { KanaSet } from "../../data/kana";
 import type { SentenceTrack } from "../../data/sentences";
+import type { WordDirection } from "../../data/words";
 import { VISUAL_GROUPS, type VisualGroupId } from "../../data/visualGroups";
-import { formatSeconds, type GameMode } from "../../engine/session";
+import {
+  formatSeconds,
+  isWordBasedMode,
+  type GameMode,
+} from "../../engine/session";
 import { useI18n } from "../../i18n/context";
 import { GROUP_NAMES_RU } from "../../i18n/translations";
 import type { BestSetAccuracy } from "../../store/storage";
@@ -54,10 +61,22 @@ const MODES: Array<{
     icon: Calendar,
   },
   {
+    id: "words",
+    label: "Single Words",
+    desc: "Type single Japanese words before full sentences",
+    icon: Type,
+  },
+  {
     id: "sentences",
     label: "Sentences",
     desc: "Type hiragana & katakana sentences word by word",
     icon: MessageSquareText,
+  },
+  {
+    id: "translate",
+    label: "EN → Romaji",
+    desc: "Given an English phrase, type its romaji word by word",
+    icon: ArrowRightLeft,
   },
 ];
 
@@ -97,6 +116,8 @@ interface ModeSelectorProps {
   onToggleGroupId: (id: VisualGroupId) => void;
   sentenceTrack: SentenceTrack;
   onChangeSentenceTrack: (track: SentenceTrack) => void;
+  wordDirection: WordDirection;
+  onChangeWordDirection: (dir: WordDirection) => void;
   unlockedSets: { dakuten: boolean; combo: boolean; unlockAllOverride: boolean };
   bestAccuracy: BestSetAccuracy;
   currentAccuracy: { basic: number | null; dakuten: number | null };
@@ -117,6 +138,8 @@ export function ModeSelector({
   onToggleGroupId,
   sentenceTrack,
   onChangeSentenceTrack,
+  wordDirection,
+  onChangeWordDirection,
   unlockedSets,
   bestAccuracy,
   currentAccuracy,
@@ -143,8 +166,12 @@ export function ModeSelector({
         return { label: t.modeBlitz, desc: t.modeBlitzDesc };
       case "daily":
         return { label: t.modeDaily, desc: t.modeDailyDesc };
+      case "words":
+        return { label: t.modeWords, desc: t.modeWordsDesc };
       case "sentences":
         return { label: t.modeSentences, desc: t.modeSentencesDesc };
+      case "translate":
+        return { label: t.modeTranslate, desc: t.modeTranslateDesc };
     }
   };
 
@@ -195,7 +222,7 @@ export function ModeSelector({
             </span>
             <span className="font-mono text-stone-500 dark:text-stone-400">
               {lastRunSummary.kpm.toFixed(1)}{" "}
-              {lastRunSummary.mode === "sentences" ? "WPM" : "KPM"}
+              {isWordBasedMode(lastRunSummary.mode) ? "WPM" : "KPM"}
             </span>
           </div>
           {onViewLastResults && (
@@ -267,8 +294,8 @@ export function ModeSelector({
         })}
       </div>
 
-      {/* Set selector (not shown for lookalike or sentences) */}
-      {!customCharsLabel && mode !== "lookalike" && mode !== "sentences" && (
+      {/* Set selector (not shown for lookalike or word/sentence modes) */}
+      {!customCharsLabel && mode !== "lookalike" && !isWordBasedMode(mode) && (
         <div className="space-y-2 border-t border-stone-100 pt-3.5 dark:border-stone-800">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400">
@@ -369,9 +396,35 @@ export function ModeSelector({
         </div>
       )}
 
-      {/* Sentence track selector when Sentences mode is active */}
-      {!customCharsLabel && mode === "sentences" && (
-        <div className="space-y-2 border-t border-stone-100 pt-3.5 dark:border-stone-800">
+      {/* Track selector when Single Words, Sentences, or EN → Romaji mode is active */}
+      {!customCharsLabel && isWordBasedMode(mode) && (
+        <div className="space-y-2.5 border-t border-stone-100 pt-3.5 dark:border-stone-800">
+          {mode === "words" && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400">
+                {t.wordDirectionLabel}
+              </span>
+              {(
+                [
+                  { id: "jp-to-romaji", label: t.dirJpToRomaji },
+                  { id: "en-to-romaji", label: t.dirEnToRomaji },
+                ] as const
+              ).map((dir) => (
+                <button
+                  key={dir.id}
+                  type="button"
+                  onClick={() => onChangeWordDirection(dir.id)}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                    wordDirection === dir.id
+                      ? "bg-emerald-600 text-white"
+                      : "bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700"
+                  }`}
+                >
+                  {dir.label}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400">
               {t.sentenceLevel}
@@ -392,7 +445,11 @@ export function ModeSelector({
             ))}
           </div>
           <p className="text-xs text-stone-500 dark:text-stone-400">
-            {trackMeta(sentenceTrack).desc} {t.sentenceEnglishNote}
+            {mode === "words"
+              ? t.wordModeNote
+              : `${trackMeta(sentenceTrack).desc} ${
+                  mode === "translate" ? t.translateNote : t.sentenceEnglishNote
+                }`}
           </p>
         </div>
       )}
