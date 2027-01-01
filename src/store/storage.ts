@@ -30,6 +30,7 @@ export interface DojoState {
   bestAccuracy: BestSetAccuracy;
   badges: string[];
   fontStyle: FontStyle;
+  speechEnabled: boolean;
   language?: Language;
 }
 
@@ -60,6 +61,7 @@ export function createDefaultState(): DojoState {
     },
     badges: [],
     fontStyle: "print",
+    speechEnabled: true,
   };
 }
 
@@ -119,6 +121,8 @@ export function loadDojoState(
           : fallback.bestAccuracy,
       badges: Array.isArray(parsed.badges) ? parsed.badges : [],
       fontStyle: parsed.fontStyle === "handwriting" ? "handwriting" : "print",
+      speechEnabled:
+        typeof parsed.speechEnabled === "boolean" ? parsed.speechEnabled : true,
       language:
         parsed.language === "ru" || parsed.language === "en"
           ? parsed.language

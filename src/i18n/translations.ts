@@ -324,6 +324,10 @@ export interface TranslationDict {
   streak: string;
   restart: string;
   stop: string;
+  speechOnLabel: string;
+  speechToggleOnTitle: string;
+  speechToggleOffTitle: string;
+  replaySentenceTitle: string;
   sentenceLabel: string;
   hintIdleKana: string;
   hintIdleSentence: string;
@@ -555,6 +559,10 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     streak: "streak",
     restart: "Restart",
     stop: "Stop",
+    speechOnLabel: "Audio",
+    speechToggleOnTitle: "Auto-speak completed sentences (on)",
+    speechToggleOffTitle: "Auto-speak completed sentences (off)",
+    replaySentenceTitle: "Listen again",
     sentenceLabel: "Sentence",
     hintIdleKana: "Auto-advances on match · Backspace to edit · Esc to stop",
     hintIdleSentence: "Type romaji for each word · Backspace to edit · Esc to stop",
@@ -787,6 +795,10 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
     streak: "серия",
     restart: "Заново",
     stop: "Стоп",
+    speechOnLabel: "Озвучка",
+    speechToggleOnTitle: "Озвучивать завершённые фразы (вкл.)",
+    speechToggleOffTitle: "Озвучивать завершённые фразы (выкл.)",
+    replaySentenceTitle: "Прослушать ещё раз",
     sentenceLabel: "Фраза",
     hintIdleKana: "Автопереход при совпадении · Backspace — стереть · Esc — стоп",
     hintIdleSentence: "Вводите ромадзи каждого слова · Backspace — стереть · Esc — стоп",

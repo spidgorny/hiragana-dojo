@@ -202,8 +202,10 @@ describe("LocalScoreStore leaderboard and PB ghost retrieval", () => {
       katakana: null,
     });
     expect(loadDojoState(storage).wordStats).toEqual({});
+    expect(loadDojoState(storage).speechEnabled).toBe(true);
 
     const withWords = createDefaultState();
+    withWords.speechEnabled = false;
     withWords.wordStats["すし"] = {
       attempts: 3,
       mistakes: 0,
@@ -215,5 +217,6 @@ describe("LocalScoreStore leaderboard and PB ghost retrieval", () => {
     expect(loadDojoState(storage).wordStats["すし"]).toEqual(
       withWords.wordStats["すし"],
     );
+    expect(loadDojoState(storage).speechEnabled).toBe(false);
   });
 });

@@ -57,6 +57,13 @@ import {
 } from "./engine/hashRoute";
 import { createSeededRng, getTodayDateKey } from "./engine/seededRandom";
 import {
+  formatSentenceForSpeech,
+  isSpeechSupported,
+  speakJapanese,
+  stopSpeech,
+  warmUpJapaneseVoices,
+} from "./engine/speech";
+import {
   BLITZ_DURATION_MS,
   computeAccuracyPercent,
   computeAnswerXp,
@@ -268,6 +275,30 @@ export function App() {
   useEffect(() => {
     saveDojoState(state);
   }, [state]);
+
+  const speechSupported = useMemo(() => isSpeechSupported(), []);
+
+  useEffect(() => {
+    const cleanupVoices = warmUpJapaneseVoices();
+    return () => {
+      cleanupVoices();
+      stopSpeech();
+    };
+  }, []);
+
+  const handleToggleSpeech = useCallback(() => {
+    setState((prev) => {
+      const next = !prev.speechEnabled;
+      if (!next) {
+        stopSpeech();
+      }
+      return { ...prev, speechEnabled: next };
+    });
+  }, []);
+
+  const handleReplaySentence = useCallback((sentence: PracticeSentence) => {
+    speakJapanese(formatSentenceForSpeech(sentence));
+  }, []);
 
   // Backfill best Sprint/Daily accuracy from previously saved scores on mount
   useEffect(() => {
@@ -519,6 +550,7 @@ export function App() {
     }) => {
       const runMode = opts?.overrideMode ?? mode;
 
+      stopSpeech();
       finishingRef.current = false;
       samplesRef.current = [];
       mistakesRef.current = 0;
@@ -778,6 +810,10 @@ export function App() {
         return;
       }
 
+      if (stateRef.current.speechEnabled) {
+        speakJapanese(formatSentenceForSpeech(currentSentence));
+      }
+
       if (sIdx + 1 < deck.length) {
         sentenceIndexRef.current = sIdx + 1;
         wordIndexRef.current = 0;
@@ -866,6 +902,7 @@ export function App() {
 
   const handleStop = useCallback(() => {
     stopTimer();
+    stopSpeech();
     setRunning(false);
     setActiveEntry(null);
     wordDeckRef.current = [];
@@ -1323,6 +1360,10 @@ export function App() {
                 combo={combo}
                 fontClass={fontClass}
                 running={running}
+                speechEnabled={state.speechEnabled}
+                speechSupported={speechSupported}
+                onToggleSpeech={handleToggleSpeech}
+                onReplaySentence={handleReplaySentence}
                 onWordResult={handleWordResult}
                 onRestart={() => void startRun()}
                 onStop={handleStop}
@@ -1349,6 +1390,10 @@ export function App() {
                 combo={combo}
                 fontClass={fontClass}
                 running={running}
+                speechEnabled={state.speechEnabled}
+                speechSupported={speechSupported}
+                onToggleSpeech={handleToggleSpeech}
+                onReplaySentence={handleReplaySentence}
                 onWordResult={handleWordResult}
                 onRestart={() => void startRun()}
                 onStop={handleStop}

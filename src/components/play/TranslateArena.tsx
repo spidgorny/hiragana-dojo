@@ -7,6 +7,8 @@ import {
   RotateCcw,
   Square,
   TriangleAlert,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import type { PracticeSentence, SentenceWord } from "../../data/sentences";
 import {
@@ -33,6 +35,10 @@ interface TranslateArenaProps {
   combo: number;
   fontClass: string;
   running: boolean;
+  speechEnabled: boolean;
+  speechSupported: boolean;
+  onToggleSpeech: () => void;
+  onReplaySentence: (sentence: PracticeSentence) => void;
   onWordResult: (word: SentenceWord, ms: number, hadMistake: boolean) => void;
   onRestart: () => void;
   onStop: () => void;
@@ -52,6 +58,10 @@ export function TranslateArena({
   combo,
   fontClass,
   running,
+  speechEnabled,
+  speechSupported,
+  onToggleSpeech,
+  onReplaySentence,
   onWordResult,
   onRestart,
   onStop,
@@ -294,6 +304,32 @@ export function TranslateArena({
 
         {/* Top-right peek + run controls */}
         <div className="absolute right-4 top-4 flex items-center gap-1.5">
+          {speechSupported && (
+            <button
+              type="button"
+              aria-pressed={speechEnabled}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleSpeech();
+                inputRef.current?.focus();
+              }}
+              title={
+                speechEnabled ? t.speechToggleOnTitle : t.speechToggleOffTitle
+              }
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                speechEnabled
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-950/80"
+                  : "border-stone-200 bg-stone-50 text-stone-500 hover:bg-stone-100 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-400 dark:hover:bg-stone-700"
+              }`}
+            >
+              {speechEnabled ? (
+                <Volume2 className="h-3.5 w-3.5" />
+              ) : (
+                <VolumeX className="h-3.5 w-3.5" />
+              )}
+              {t.speechOnLabel}
+            </button>
+          )}
           <button
             type="button"
             onClick={(e) => {
@@ -345,12 +381,29 @@ export function TranslateArena({
               key={previousSentence.id}
               className="animate-sentence-scroll-up flex flex-col items-center text-center opacity-90"
             >
-              <p
-                lang="ja"
-                className={`${fontClass} text-lg leading-snug font-medium text-emerald-700/90 sm:text-xl dark:text-emerald-400/90`}
-              >
-                {previousSentence.words.map((w) => w.jp).join(" ")}
-              </p>
+              <div className="inline-flex items-center justify-center gap-1.5">
+                <p
+                  lang="ja"
+                  className={`${fontClass} text-lg leading-snug font-medium text-emerald-700/90 sm:text-xl dark:text-emerald-400/90`}
+                >
+                  {previousSentence.words.map((w) => w.jp).join(" ")}
+                </p>
+                {speechSupported && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onReplaySentence(previousSentence);
+                      inputRef.current?.focus();
+                    }}
+                    title={t.replaySentenceTitle}
+                    aria-label={t.replaySentenceTitle}
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-emerald-700/80 transition hover:bg-emerald-100 hover:text-emerald-800 dark:text-emerald-400/80 dark:hover:bg-emerald-950/70 dark:hover:text-emerald-300"
+                  >
+                    <Volume2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
               <p className="font-mono text-[11px] leading-tight text-stone-400 dark:text-stone-500">
                 {previousSentence.words.map((w) => w.romaji).join(" ")}
               </p>
